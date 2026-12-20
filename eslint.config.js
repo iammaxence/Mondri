@@ -1,0 +1,26 @@
+import js from '@eslint/js'
+import { defineConfig } from 'eslint/config'
+import vue from 'eslint-plugin-vue'
+import globals from 'globals'
+import ts from 'typescript-eslint'
+
+export default defineConfig([
+  { ignores: ['dist/', 'coverage/'] },
+  js.configs.recommended,
+  ...ts.configs.recommended,
+  ...vue.configs['flat/recommended'],
+  {
+    files: ['**/*.vue'],
+    languageOptions: {
+      parserOptions: { parser: ts.parser },
+    },
+  },
+  {
+    files: ['src/**/*.{ts,vue}', 'tests/fixtures/**/*.ts'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['eslint.config.js', 'vite.config.ts'],
+    languageOptions: { globals: globals.node },
+  },
+])
