@@ -12,16 +12,32 @@ The repository currently contains the frontend scaffold built with Vue 3, TypeSc
 - A downloadable LLM handoff with board previews, Markdown context, structured JSON, and referenced images.
 - Offline use in a local container with data stored on your machine.
 
-## Run locally
+## Run in Docker with HTTPS
 
-Use Node.js 22.22.2 or newer in the 22.x series, 24.15.0 or newer in the 24.x series, or Node.js 26 or newer. From the repository directory, run the following and open the local URL printed by Vite.
+Requires Docker with the Compose v2 plugin.
 
-```sh
-npm ci
-npm run dev
-```
+1. Run from the repository root. Compose generates the certificate and exports the public local CA to `certs/mondri-local-ca.crt`.
 
-## Development
+   ```sh
+   docker compose up --build -d
+   ```
+
+2. Add the hostname to `/etc/hosts`.
+
+   ```text
+   127.0.0.1 mondri.dev.local
+   ```
+
+3. Trust the local CA once. On Ubuntu, run the commands below. If your browser uses its own certificate store, import the same public CA there.
+
+   ```sh
+   sudo install -m 0644 certs/mondri-local-ca.crt /usr/local/share/ca-certificates/mondri-local-ca.crt
+   sudo update-ca-certificates
+   ```
+
+Open [https://mondri.dev.local](https://mondri.dev.local).
+
+## Development checks
 
 ```sh
 npm test             # Run the Vitest suite

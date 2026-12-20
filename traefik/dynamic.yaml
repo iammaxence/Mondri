@@ -1,0 +1,19 @@
+http:
+  routers:
+    mondri:
+      rule: "Host(`mondri.dev.local`)"
+      entryPoints:
+        - websecure
+      service: mondri
+      tls: {}
+
+  services:
+    mondri:
+      loadBalancer:
+        servers:
+          - url: http://mondri:80
+
+tls:
+  certificates:
+    - certFile: /certs/mondri.dev.local.pem
+      keyFile: /certs/mondri.dev.local-key.pem

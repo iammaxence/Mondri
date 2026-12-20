@@ -1,0 +1,39 @@
+services:
+  mondri:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+
+  tls-init:
+    build:
+      context: .
+      dockerfile: docker/tls.Dockerfile
+    network_mode: none
+    volumes:
+      - tls-authority:/ca
+      - tls-server:/certs
+      - ./certs:/export
+
+  traefik:
+    image: traefik:v3.6
+    depends_on:
+      mondri:
+        condition: service_started
+      tls-init:
+        condition: service_completed_successfully
+    command:
+      - --providers.file.filename=/etc/traefik/dynamic.yaml
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./traefik/dynamic.yaml:/etc/traefik/dynamic.yaml:ro
+      - tls-server:/certs:ro
+
+volumes:
+  tls-authority:
+  tls-server:
