@@ -19,7 +19,7 @@ describe('BoardEditor', () => {
 
     try {
       // When
-      observer.resize(840, 520)
+      observer.resize(container.querySelector('[aria-label="Board canvas"]')!, 840, 520)
 
       // Then
       const canvas = container.querySelector('canvas')
@@ -44,6 +44,6 @@ describe('BoardEditor', () => {
     // Then
     expect(board).not.toBeNull()
     expect(board?.querySelector('canvas')).toBeNull()
-    expect(observer.disconnect).toHaveBeenCalledOnce()
+    expect(observer.disconnectFor(board!)).toHaveBeenCalledOnce()
   })
 })

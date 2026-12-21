@@ -36,30 +36,28 @@ class Stage {
 export const konvaMock = { default: { Stage, Layer: class {} } }
 
 export function stubCanvasResizeObserver() {
-  let onResize: () => void
-  let host: Element
-  const disconnect = vi.fn()
+  const observers = new Map<Element, { resize: () => void; disconnect: () => void }>()
 
   vi.stubGlobal('ResizeObserver', class {
-    constructor(callback: () => void) {
-      onResize = callback
-    }
+    constructor(private callback: () => void) {}
 
     observe(element: Element) {
-      host = element
+      observers.set(element, { resize: this.callback, disconnect: this.disconnect })
     }
 
-    disconnect = disconnect
+    disconnect = vi.fn()
   })
 
   return {
-    disconnect,
-    resize(width: number, height: number) {
+    disconnectFor(host: Element) {
+      return observers.get(host)?.disconnect
+    },
+    resize(host: Element, width: number, height: number) {
       Object.defineProperties(host, {
         clientWidth: { configurable: true, value: width },
         clientHeight: { configurable: true, value: height },
       })
-      onResize()
+      observers.get(host)?.resize()
     },
     restore: () => vi.unstubAllGlobals(),
   }

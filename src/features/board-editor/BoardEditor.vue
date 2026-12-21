@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Konva from 'konva'
 import { onMounted, onUnmounted, useTemplateRef } from 'vue'
+import BoardToolbar from './BoardToolbar.vue'
 
 const host = useTemplateRef<HTMLDivElement>('host')
 let stage: Konva.Stage | undefined
@@ -34,18 +35,27 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div
-    ref="host"
-    class="board-editor"
-    role="region"
-    aria-label="Board canvas"
-  />
+  <div class="board-editor">
+    <div
+      ref="host"
+      class="board-canvas"
+      role="region"
+      aria-label="Board canvas"
+    />
+    <BoardToolbar />
+  </div>
 </template>
 
 <style scoped lang="scss">
 .board-editor {
+  position: relative;
   inline-size: 100%;
   block-size: 100%;
   overflow: hidden;
+}
+
+.board-canvas {
+  inline-size: 100%;
+  block-size: 100%;
 }
 </style>
