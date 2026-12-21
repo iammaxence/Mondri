@@ -17,6 +17,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "konva": "^10.14.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {

@@ -6,12 +6,14 @@ Mondri is a local-first whiteboard for sketches, software diagrams, and visual r
 
 ## Architecture
 
-Vite serves and builds the Vue 3 frontend. `src/main.ts` mounts the app shell in `src/App.vue` and loads global SCSS from `src/styles/`. Vitest runs specs in `__tests__/` subfolders next to the source they cover. ESLint and TypeScript check the source.
+Vite serves and builds the Vue 3 frontend. `src/main.ts` mounts the shell in `src/app/`, which owns app-wide layout and styles. Product features live in `src/features/`. The board editor is the first feature and owns the Konva canvas. Keep the board data model independent of Vue and Konva so storage and export can use it directly.
 
-The planned board editor uses Konva on Canvas 2D for drawing, dragging, and zooming. Vue owns the surrounding interface. Keep the board data model independent of both so storage and export can use it directly.
+Vitest runs specs in `__tests__/` subfolders next to the source they cover. ESLint and TypeScript check the source.
 
 ## Guidelines
 
+- [Creating a feature](guidelines/features.md) covers feature layout, exports, and app integration.
+- [Functional programming](guidelines/functional-programming.md) covers pure domain logic, immutable state, and effects.
 - [Source and folder naming](guidelines/source.md) covers how to organize and name Vue and TypeScript code.
 - [SCSS](guidelines/scss.md) covers shared styles and component styles.
 - [Tests](guidelines/testing.md) covers test structure, DOM-driven actions, and reusable fixtures.

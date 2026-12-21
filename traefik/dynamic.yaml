@@ -11,7 +11,7 @@ http:
     mondri:
       loadBalancer:
         servers:
-          - url: http://mondri:80
+          - url: http://mondri:5173
 
 tls:
   certificates:

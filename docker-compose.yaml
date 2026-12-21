@@ -3,6 +3,9 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      target: development
+    volumes:
+      - ./src:/app/src:ro
 
   tls-init:
     build:

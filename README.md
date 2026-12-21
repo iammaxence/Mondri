@@ -35,7 +35,7 @@ Requires Docker with the Compose v2 plugin.
    sudo update-ca-certificates
    ```
 
-Open [https://mondri.dev.local](https://mondri.dev.local).
+Open [https://mondri.dev.local](https://mondri.dev.local). Edits under `src/` update the page automatically. Rerun the Compose command after changing dependencies or Vite configuration.
 
 ## Development checks
 
