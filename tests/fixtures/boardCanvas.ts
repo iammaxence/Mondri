@@ -28,6 +28,8 @@ class Stage {
     return this.canvas.height
   }
 
+  on() {}
+
   destroy() {
     this.canvas.remove()
   }

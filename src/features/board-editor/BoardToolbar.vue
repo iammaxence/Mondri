@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { Grip, Hand, MousePointer2, RotateCw, Shapes, Type } from '@lucide/vue'
-import { nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { Circle, Grip, Hand, MousePointer2, RotateCw, Shapes, Square, Type } from '@lucide/vue'
+import { nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef } from 'vue'
 
-type Point = Readonly<{ x: number; y: number }>
+import { shapeDefinitions, shapeKinds } from './shapes'
+import type { Point, ShapeKind } from './shapes'
 type Drag = Readonly<{ pointerId: number; start: Point; origin: Point }>
 
 const tools = [
-  { label: 'Select', icon: MousePointer2 },
-  { label: 'Shapes', icon: Shapes },
   { label: 'Text', icon: Type },
   { label: 'Pan', icon: Hand },
 ]
+const shapeIcons = { rectangle: Square, circle: Circle } satisfies Record<ShapeKind, unknown>
+defineProps<{ selectActive: boolean }>()
+const emit = defineEmits<{ chooseSelect: []; chooseShape: [kind: ShapeKind] }>()
 const keyOffsets: Partial<Record<string, Point>> = {
   ArrowLeft: { x: -10, y: 0 },
   ArrowRight: { x: 10, y: 0 },
@@ -18,6 +20,11 @@ const keyOffsets: Partial<Record<string, Point>> = {
   ArrowDown: { x: 0, y: 10 },
 }
 const toolbar = useTemplateRef<HTMLDivElement>('toolbar')
+const shapeButton = useTemplateRef<HTMLButtonElement>('shapeButton')
+const picker = useTemplateRef<HTMLDivElement>('picker')
+const pickerId = useId()
+const pickerOpen = ref(false)
+const pickerPosition = shallowRef<Point>({ x: 0, y: 0 })
 const orientation = ref<'vertical' | 'horizontal'>('vertical')
 const position = shallowRef<Point>()
 let drag: Drag | undefined
@@ -36,8 +43,74 @@ function fit(candidate = position.value) {
   }
 }
 
+function fitPicker() {
+  const panel = picker.value
+  const anchor = shapeButton.value
+  const viewport = toolbar.value?.parentElement
+  if (!panel || !anchor || !viewport) return
+
+  const area = viewport.getBoundingClientRect()
+  const button = anchor.getBoundingClientRect()
+  const left = button.left - area.left
+  const top = button.top - area.top
+  const gap = 8
+  const maxX = area.width - panel.offsetWidth
+  const maxY = area.height - panel.offsetHeight
+  const right = button.right - area.left + gap
+  const bottom = button.bottom - area.top + gap
+  const beside = right <= maxX ? right : left - panel.offsetWidth - gap
+  const below = bottom <= maxY ? bottom : top - panel.offsetHeight - gap
+  const horizontal = orientation.value === 'horizontal'
+  const x = horizontal ? left : beside
+  const y = horizontal ? below : top
+
+  pickerPosition.value = { x: Math.max(0, Math.min(x, maxX)), y: Math.max(0, Math.min(y, maxY)) }
+}
+
+function closePicker(restoreFocus = false) {
+  pickerOpen.value = false
+  if (restoreFocus) shapeButton.value?.focus()
+}
+
+async function togglePicker() {
+  if (pickerOpen.value) {
+    closePicker()
+    return
+  }
+
+  pickerOpen.value = true
+  await nextTick()
+  fitPicker()
+  picker.value?.querySelector('button')?.focus()
+}
+
+function chooseSelect() {
+  closePicker()
+  emit('chooseSelect')
+}
+
+function chooseShape(kind: ShapeKind) {
+  closePicker()
+  emit('chooseShape', kind)
+}
+
+function dismissPickerOnFocusExit(event: FocusEvent) {
+  const target = event.relatedTarget
+  if (!(target instanceof Node) || !picker.value?.contains(target)) {
+    closePicker()
+  }
+}
+
+function dismissOutsidePicker(event: PointerEvent) {
+  if (!pickerOpen.value || !(event.target instanceof Node)) return
+  if (!picker.value?.contains(event.target) && !shapeButton.value?.contains(event.target)) {
+    closePicker()
+  }
+}
+
 function startDrag(event: PointerEvent) {
   if (event.button !== 0 || drag || !position.value) return
+  closePicker()
   const grip = event.currentTarget as HTMLButtonElement
   grip.setPointerCapture(event.pointerId)
   drag = {
@@ -63,10 +136,12 @@ function moveByKey(event: KeyboardEvent) {
   const offset = keyOffsets[event.key]
   if (!offset || !position.value) return
   event.preventDefault()
+  closePicker()
   fit({ x: position.value.x + offset.x, y: position.value.y + offset.y })
 }
 
 async function toggleOrientation() {
+  closePicker()
   orientation.value = orientation.value === 'vertical' ? 'horizontal' : 'vertical'
   await nextTick()
   fit()
@@ -76,11 +151,18 @@ onMounted(() => {
   const viewport = toolbar.value?.parentElement
   if (!viewport) return
   fit()
-  observer = new ResizeObserver(() => fit())
+  observer = new ResizeObserver(() => {
+    fit()
+    if (pickerOpen.value) void nextTick(fitPicker)
+  })
   observer.observe(viewport)
+  document.addEventListener('pointerdown', dismissOutsidePicker)
 })
 
-onUnmounted(() => observer?.disconnect())
+onUnmounted(() => {
+  observer?.disconnect()
+  document.removeEventListener('pointerdown', dismissOutsidePicker)
+})
 </script>
 
 <template>
@@ -111,6 +193,33 @@ onUnmounted(() => observer?.disconnect())
     </button>
     <div class="toolbar-tools">
       <button
+        type="button"
+        aria-label="Select"
+        title="Select"
+        :aria-pressed="selectActive"
+        @click="chooseSelect"
+      >
+        <MousePointer2
+          :size="19"
+          aria-hidden="true"
+        />
+      </button>
+      <button
+        ref="shapeButton"
+        type="button"
+        aria-label="Shapes"
+        title="Shapes"
+        :aria-expanded="pickerOpen"
+        :aria-pressed="!selectActive"
+        :aria-controls="pickerOpen ? pickerId : undefined"
+        @click="togglePicker"
+      >
+        <Shapes
+          :size="19"
+          aria-hidden="true"
+        />
+      </button>
+      <button
         v-for="tool in tools"
         :key="tool.label"
         type="button"
@@ -135,6 +244,33 @@ onUnmounted(() => observer?.disconnect())
         :size="17"
         aria-hidden="true"
       />
+    </button>
+  </div>
+  <div
+    v-if="pickerOpen"
+    :id="pickerId"
+    ref="picker"
+    class="shape-picker"
+    role="group"
+    aria-label="Choose a shape"
+    :style="{ left: `${pickerPosition.x}px`, top: `${pickerPosition.y}px` }"
+    @keydown.esc.stop="closePicker(true)"
+    @focusout="dismissPickerOnFocusExit"
+  >
+    <button
+      v-for="kind in shapeKinds"
+      :key="kind"
+      type="button"
+      :aria-keyshortcuts="shapeDefinitions[kind].shortcut"
+      @click="chooseShape(kind)"
+    >
+      <component
+        :is="shapeIcons[kind]"
+        :size="18"
+        aria-hidden="true"
+      />
+      <span>{{ shapeDefinitions[kind].label }}</span>
+      <kbd aria-hidden="true">{{ shapeDefinitions[kind].shortcut }}</kbd>
     </button>
   </div>
 </template>
@@ -185,8 +321,15 @@ onUnmounted(() => observer?.disconnect())
       cursor: pointer;
     }
 
-    &:enabled:hover {
+    &:enabled:hover,
+    &[aria-expanded='true'],
+    &[aria-pressed='true'] {
       background: var(--color-paper);
+    }
+
+    &[aria-pressed='true'] {
+      background: #e0eadb;
+      color: #35523d;
     }
 
     &:disabled {
@@ -207,6 +350,49 @@ onUnmounted(() => observer?.disconnect())
 
     &:enabled:active {
       cursor: grabbing;
+    }
+  }
+}
+
+.shape-picker {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  inline-size: 154px;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 3px 14px rgb(29 39 35 / 11%);
+
+  kbd {
+    margin-inline-start: auto;
+    color: #58635c;
+    font: inherit;
+    font-size: 0.75rem;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 36px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--color-paper);
     }
   }
 }
