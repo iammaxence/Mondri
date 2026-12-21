@@ -20,7 +20,7 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['eslint.config.js', 'vite.config.ts'],
+    files: ['eslint.config.js', 'vite.config.ts', 'server/**/*.js'],
     languageOptions: { globals: globals.node },
   },
 ])

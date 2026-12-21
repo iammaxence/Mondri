@@ -2,11 +2,10 @@
 
 Mondri is a local-first whiteboard project for sketching software architecture, putting together moodboards, and sharing designs with an LLM.
 
-The repository currently contains the frontend scaffold built with Vue 3, TypeScript, SCSS, and Vite.
+The current app supports named workspaces, multiple boards, a global finder, and shape editing. It uses Vue 3, TypeScript, SCSS, Vite, and local SQLite storage.
 
 ## Planned features
 
-- Project workspaces with multiple boards and a shared brief.
 - Freehand drawing, shapes, images, and a shared library of reusable figures.
 - Named elements with custom fields and labeled connectors that follow elements as they move.
 - A downloadable LLM handoff with board previews, Markdown context, structured JSON, and referenced images.
@@ -35,12 +34,13 @@ Requires Docker with the Compose v2 plugin.
    sudo update-ca-certificates
    ```
 
-Open [https://mondri.dev.local](https://mondri.dev.local). Edits under `src/` update the page automatically. Rerun the Compose command after changing dependencies or Vite configuration.
+Open [https://mondri.dev.local](https://mondri.dev.local). Edits under `src/` update the page automatically. Rerun the Compose command after changing dependencies, Vite configuration, or the API. Workspaces and drawings are saved in `data/mondri.sqlite`.
 
 ## Development checks
 
 ```sh
 npm test             # Run the Vitest suite
+npm run test:api     # Run SQLite API tests
 npm run lint         # Check ESLint rules
 npm run typecheck    # Check TypeScript and Vue types
 npm run build        # Build for production

@@ -1,0 +1,28 @@
+import type { BoardScene } from '../../shared/boardScene'
+import type { Board, BoardSummary, Workspace } from './workspaceTypes'
+
+async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+  const response = await fetch('/api' + path, {
+    method,
+    headers: body && { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  })
+  if (!response.ok) {
+    const error = await response.json().catch(() => undefined)
+    throw new Error(error?.message ?? 'Could not reach Mondri’s local storage.')
+  }
+  return response.json()
+}
+
+export const workspaceApi = {
+  list: () => request<Workspace[]>('/workspaces'),
+  createWorkspace: (name: string) => request<Workspace>('/workspaces', 'POST', { name }),
+  createBoard: (workspaceId: string, name: string) =>
+    request<BoardSummary>(`/workspaces/${workspaceId}/boards`, 'POST', { name }),
+  board: (id: string) => request<Board>(`/boards/${id}`),
+  save: (id: string, revision: number, scene: BoardScene) =>
+    request<{ revision: number }>(`/boards/${id}/scene`, 'PUT', { revision, scene }),
+  setBrief: (id: string, brief: string) => request(`/workspaces/${id}`, 'PATCH', { brief }),
+  setInstructions: (id: string, instructions: string) =>
+    request(`/boards/${id}`, 'PATCH', { instructions }),
+}

@@ -7,6 +7,13 @@ services:
     volumes:
       - ./src:/app/src:ro
 
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    volumes:
+      - ./data:/data
+
   tls-init:
     build:
       context: .
@@ -20,6 +27,8 @@ services:
   traefik:
     image: traefik:v3.6
     depends_on:
+      api:
+        condition: service_started
       mondri:
         condition: service_started
       tls-init:

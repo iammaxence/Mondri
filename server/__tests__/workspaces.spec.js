@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { createWorkspaceServer } from '../workspaces.js'
+
+async function openServer(filename) {
+  const server = createWorkspaceServer(filename)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  return {
+    close: () => new Promise(resolve => server.close(resolve)),
+    async request(path, method = 'GET', data) {
+      const result = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
+        method,
+        headers: data && { 'Content-Type': 'application/json' },
+        body: data && JSON.stringify(data),
+      })
+      return { status: result.status, body: await result.json() }
+    },
+  }
+}
+
+test('should restore workspace context and isolated drawings when the server restarts', async () => {
+  // Given
+  const directory = await mkdtemp(join(tmpdir(), 'mondri-storage-'))
+  const database = join(directory, 'mondri.sqlite')
+  let api = await openServer(database)
+
+  try {
+    const { status, body: a } = await api.request('/workspaces', 'POST', { name: 'Alpha' })
+    assert.equal(status, 201)
+    const { body: b } = await api.request('/workspaces', 'POST', { name: 'Beta' })
+    const { body: second } = await api.request(`/workspaces/${a.id}/boards`, 'POST', { name: 'Architecture' })
+    const drawing = [{ id: 'shape', kind: 'circle', x: 10, y: 20, width: 96, height: 96 }]
+    await api.request(`/workspaces/${a.id}`, 'PATCH', { brief: 'Workspace context' })
+    await api.request(`/boards/${second.id}`, 'PATCH', { instructions: 'Board context' })
+    assert.equal((await api.request(`/boards/${second.id}/scene`, 'PUT', { revision: 0, scene: drawing })).status, 200)
+
+    // When
+    await api.close()
+    api = await openServer(database)
+
+    // Then
+    const { body: catalog } = await api.request('/workspaces')
+    assert.deepEqual(catalog.map(workspace => workspace.name), ['Alpha', 'Beta'])
+    assert.equal(catalog[0].brief, 'Workspace context')
+    assert.deepEqual(catalog[0].boards.map(board => board.name), ['Untitled board', 'Architecture'])
+    const { body: saved } = await api.request(`/boards/${second.id}`)
+    assert.equal(saved.instructions, 'Board context')
+    assert.deepEqual(saved.scene, drawing)
+    assert.deepEqual((await api.request(`/boards/${b.boards[0].id}`)).body.scene, [])
+  } finally {
+    await api.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('should preserve the saved scene when a stale revision is submitted', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Test' })
+    const path = `/boards/${workspace.boards[0].id}`
+    const scene = [{ id: 'shape', kind: 'rectangle', x: 12, y: 18, width: 144, height: 96 }]
+    await api.request(path + '/scene', 'PUT', { revision: 0, scene })
+
+    // When
+    const stale = await api.request(path + '/scene', 'PUT', { revision: 0, scene: [] })
+
+    // Then
+    assert.equal(stale.status, 409)
+    assert.deepEqual((await api.request(path)).body.scene, scene)
+  } finally {
+    await api.close()
+  }
+})

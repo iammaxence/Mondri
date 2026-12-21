@@ -7,11 +7,11 @@ import type { BoardShape, Point, ShapeKind } from './shapes'
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const rectangleAnchors = [...corners, 'middle-left', 'middle-right', 'top-center', 'bottom-center']
 
-export function useBoardShapes() {
+export function useBoardShapes(initialShapes: readonly BoardShape[], onEdit: (shapes: readonly BoardShape[]) => void) {
   const pendingShape = ref<ShapeKind>()
   const isPlacingShape = computed(() => pendingShape.value !== undefined)
   const shapeMenuPosition = shallowRef<Point>()
-  const shapes = shallowRef<readonly BoardShape[]>([])
+  const shapes = shallowRef(initialShapes)
   const nodes = new Map<string, Konva.Shape>()
   let transformer: Konva.Transformer | undefined
 
@@ -43,6 +43,7 @@ export function useBoardShapes() {
     nodes.delete(id)
     shapes.value = shapes.value.filter(shape => shape.id !== id)
     node.destroy()
+    onEdit(shapes.value)
   }
 
   function attachShapes(canvas: Konva.Stage) {
@@ -75,6 +76,23 @@ export function useBoardShapes() {
       transformer.nodes([node])
       transformer.moveToTop()
     }
+
+    function addShapeNode(shape: BoardShape) {
+      const node = createShapeNode(shape)
+      node.on('transformend dragend', () => {
+        const bounds = readShapeBounds(node)
+        shapes.value = shapes.value.map(item => item.id === shape.id ? { ...item, ...bounds } : item)
+        applyShapeBounds(node, bounds)
+        transformer?.forceUpdate()
+        onEdit(shapes.value)
+      })
+      nodes.set(shape.id, node)
+      node.draggable(!pendingShape.value)
+      layer.add(node)
+      return node
+    }
+
+    shapes.value.forEach(addShapeNode)
 
     canvas.on('contextmenu', (event) => {
       const node = nodes.get(event.target.id())
@@ -109,16 +127,9 @@ export function useBoardShapes() {
       const point = canvas.getPointerPosition()
       if (!point) return
       const shape = createShape(kind, crypto.randomUUID(), point)
-      const node = createShapeNode(shape)
-      node.on('transformend dragend', () => {
-        const bounds = readShapeBounds(node)
-        shapes.value = shapes.value.map(item => item.id === shape.id ? { ...item, ...bounds } : item)
-        applyShapeBounds(node, bounds)
-        transformer?.forceUpdate()
-      })
       shapes.value = [...shapes.value, shape]
-      nodes.set(shape.id, node)
-      layer.add(node)
+      const node = addShapeNode(shape)
+      onEdit(shapes.value)
       pendingShape.value = undefined
       select(node)
     })

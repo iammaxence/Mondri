@@ -1,0 +1,5 @@
+export { default as WorkspaceSidebar } from './WorkspaceSidebar.vue'
+export { default as WorkspaceDialog } from './WorkspaceDialog.vue'
+export { useWorkspaces } from './useWorkspaces'
+export type { DialogMode } from './workspaceTypes'
+export type { FinderResult } from './finder'

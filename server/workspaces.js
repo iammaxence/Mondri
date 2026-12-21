@@ -1,0 +1,181 @@
+import { createServer } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+function nameFrom(value) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 120) {
+    throw new RequestError(400, 'Enter a name between 1 and 120 characters.')
+  }
+  return value.trim()
+}
+
+function textFrom(value) {
+  if (typeof value !== 'string' || value.length > 20000) {
+    throw new RequestError(400, 'Enter up to 20,000 characters.')
+  }
+  return value
+}
+
+const finite = value => typeof value === 'number' && Number.isFinite(value)
+
+function sceneFrom(value) {
+  if (!Array.isArray(value)) throw new RequestError(400, 'Invalid board scene.')
+  const ids = new Set()
+  return value.map(shape => {
+    if (
+      !shape || typeof shape.id !== 'string' || !shape.id || ids.has(shape.id) ||
+      !['rectangle', 'circle'].includes(shape.kind) ||
+      ![shape.x, shape.y, shape.width, shape.height].every(finite) ||
+      shape.width <= 0 || shape.height <= 0 ||
+      (shape.kind === 'circle' && shape.width !== shape.height)
+    ) throw new RequestError(400, 'Invalid shape in board scene.')
+    ids.add(shape.id)
+    const { id, kind, x, y, width, height } = shape
+    return { id, kind, x, y, width, height }
+  })
+}
+
+async function jsonBody(request) {
+  if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
+    throw new RequestError(415, 'Use application/json.')
+  }
+  const chunks = []
+  let size = 0
+  for await (const chunk of request) {
+    size += chunk.length
+    if (size > 8 * 1024 * 1024) throw new RequestError(413, 'Board payload is too large.')
+    chunks.push(chunk)
+  }
+  let body
+  try {
+    body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    throw new RequestError(400, 'Invalid JSON.')
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new RequestError(400, 'Expected a JSON object.')
+  }
+  return body
+}
+
+export function createWorkspaceServer(filename) {
+  const db = new DatabaseSync(filename)
+  db.exec(`
+    PRAGMA foreign_keys = ON;
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS workspaces (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, brief TEXT NOT NULL DEFAULT ''
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS boards (
+      id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+      name TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '',
+      revision INTEGER NOT NULL DEFAULT 0, scene TEXT NOT NULL DEFAULT '[]'
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS boards_workspace_idx ON boards(workspace_id);
+  `)
+  const listWorkspaces = db.prepare('SELECT id, name, brief FROM workspaces ORDER BY rowid')
+  const listBoards = db.prepare('SELECT id, workspace_id AS workspaceId, name, instructions FROM boards ORDER BY rowid')
+  const getWorkspace = db.prepare('SELECT id, name, brief FROM workspaces WHERE id = ?')
+  const getBoard = db.prepare('SELECT id, workspace_id AS workspaceId, name, instructions, revision, scene FROM boards WHERE id = ?')
+  const insertWorkspace = db.prepare('INSERT INTO workspaces (id, name) VALUES (?, ?)')
+  const insertBoard = db.prepare('INSERT INTO boards (id, workspace_id, name) VALUES (?, ?, ?)')
+  const setBrief = db.prepare('UPDATE workspaces SET brief = ? WHERE id = ?')
+  const setInstructions = db.prepare('UPDATE boards SET instructions = ? WHERE id = ?')
+  const setScene = db.prepare('UPDATE boards SET revision = revision + 1, scene = ? WHERE id = ? AND revision = ?')
+
+  function requireRecord(query, id) {
+    const row = query.get(id)
+    if (!row) throw new RequestError(404, 'Workspace or board not found.')
+    return row
+  }
+
+  async function route(request) {
+    const { method } = request
+    const path = new URL(request.url, 'http://api.internal').pathname
+    const workspaceRoute = /^\/api\/workspaces\/([^/]+)(\/boards)?$/.exec(path)
+    const boardRoute = /^\/api\/boards\/([^/]+)(\/scene)?$/.exec(path)
+    if (path === '/api/workspaces' && method === 'GET') {
+      const byWorkspace = Map.groupBy(listBoards.all(), board => board.workspaceId)
+      return [200, listWorkspaces.all().map(workspace => ({ ...workspace, boards: byWorkspace.get(workspace.id) ?? [] }))]
+    }
+    if (path === '/api/workspaces' && method === 'POST') {
+      const name = nameFrom((await jsonBody(request)).name)
+      const id = randomUUID()
+      const boardId = randomUUID()
+      const board = { id: boardId, workspaceId: id, name: 'Untitled board', instructions: '' }
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        insertWorkspace.run(id, name)
+        insertBoard.run(boardId, id, board.name)
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+      return [201, { id, name, brief: '', boards: [board] }]
+    }
+    if (workspaceRoute && method === 'POST' && workspaceRoute[2]) {
+      const id = workspaceRoute[1]
+      const name = nameFrom((await jsonBody(request)).name)
+      requireRecord(getWorkspace, id)
+      const board = { id: randomUUID(), workspaceId: id, name, instructions: '' }
+      insertBoard.run(board.id, id, name)
+      return [201, board]
+    }
+    if (workspaceRoute && method === 'PATCH' && !workspaceRoute[2]) {
+      const brief = textFrom((await jsonBody(request)).brief)
+      if (!setBrief.run(brief, workspaceRoute[1]).changes) throw new RequestError(404, 'Workspace not found.')
+      return [200, { brief }]
+    }
+    if (boardRoute && method === 'GET' && !boardRoute[2]) {
+      const board = requireRecord(getBoard, boardRoute[1])
+      return [200, { ...board, scene: JSON.parse(board.scene) }]
+    }
+    if (boardRoute && method === 'PATCH' && !boardRoute[2]) {
+      const instructions = textFrom((await jsonBody(request)).instructions)
+      if (!setInstructions.run(instructions, boardRoute[1]).changes) throw new RequestError(404, 'Board not found.')
+      return [200, { instructions }]
+    }
+    if (boardRoute && method === 'PUT' && boardRoute[2]) {
+      const { revision, scene } = await jsonBody(request)
+      if (!Number.isSafeInteger(revision) || revision < 0) throw new RequestError(400, 'Invalid board revision.')
+      const result = setScene.run(JSON.stringify(sceneFrom(scene)), boardRoute[1], revision)
+      if (!result.changes) {
+        requireRecord(getBoard, boardRoute[1])
+        throw new RequestError(409, 'This board changed elsewhere. Your edits are still open here.')
+      }
+      return [200, { revision: revision + 1 }]
+    }
+    throw new RequestError(404, 'Endpoint not found.')
+  }
+
+  const server = createServer(async (request, response) => {
+    let status
+    let body
+    try {
+      [status, body] = await route(request)
+    } catch (error) {
+      status = error instanceof RequestError ? error.status : 500
+      if (status === 500) console.error(error)
+      body = { message: status === 500 ? 'Mondri could not access its local storage.' : error.message }
+    }
+    response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    response.end(JSON.stringify(body))
+  })
+  server.once('close', () => db.close())
+  return server
+}
+
+if (import.meta.main) {
+  const server = createWorkspaceServer(process.env.MONDRI_DATABASE ?? '/data/mondri.sqlite')
+  server.listen(Number(process.env.MONDRI_PORT ?? 3000), process.env.MONDRI_BIND ?? '0.0.0.0')
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close())
+}

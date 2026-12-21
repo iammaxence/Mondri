@@ -6,7 +6,10 @@ import ShapeContextMenu from './ShapeContextMenu.vue'
 import { useBoardShapes } from './useBoardShapes'
 import { shapeKindForShortcut } from './shapes'
 import type { ShapeKind } from './shapes'
+import type { BoardScene } from '../../shared/boardScene'
 
+const props = withDefaults(defineProps<{ initialShapes?: BoardScene }>(), { initialShapes: () => [] })
+const emit = defineEmits<{ edit: [scene: BoardScene] }>()
 const host = useTemplateRef<HTMLDivElement>('host')
 const {
   isPlacingShape,
@@ -16,7 +19,7 @@ const {
   deleteSelectedShape,
   closeShapeMenu,
   shapeMenuPosition,
-} = useBoardShapes()
+} = useBoardShapes(props.initialShapes, scene => emit('edit', scene))
 let stage: Konva.Stage | undefined
 let observer: ResizeObserver | undefined
 
@@ -36,9 +39,9 @@ function handleShapeShortcut(event: KeyboardEvent) {
   ) return
 
   const target = event.target
+  if (document.querySelector('dialog[open]')) return
   if (target instanceof HTMLElement) {
     if (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return
-    if (target !== document.body && !host.value?.parentElement?.contains(target)) return
   }
 
   const kind = shapeKindForShortcut(event.key)

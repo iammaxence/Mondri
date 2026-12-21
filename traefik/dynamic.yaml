@@ -1,5 +1,13 @@
 http:
   routers:
+    mondri-api:
+      rule: "Host(`mondri.dev.local`) && PathPrefix(`/api/`)"
+      priority: 100
+      entryPoints:
+        - websecure
+      service: mondri-api
+      tls: {}
+
     mondri:
       rule: "Host(`mondri.dev.local`)"
       entryPoints:
@@ -8,6 +16,11 @@ http:
       tls: {}
 
   services:
+    mondri-api:
+      loadBalancer:
+        servers:
+          - url: http://api:3000
+
     mondri:
       loadBalancer:
         servers:

@@ -1,12 +1,10 @@
+import type { BoardShape, Point, ShapeKind } from '../../shared/boardScene'
+export type { BoardShape, Point, ShapeBounds, ShapeKind } from '../../shared/boardScene'
+
 export const shapeDefinitions = {
   rectangle: { label: 'Rectangle', shortcut: 'R', width: 144, height: 96 },
   circle: { label: 'Circle', shortcut: 'O', width: 96, height: 96 },
-} as const
-
-export type ShapeKind = keyof typeof shapeDefinitions
-export type Point = Readonly<{ x: number; y: number }>
-export type ShapeBounds = Readonly<Point & { width: number; height: number }>
-export type BoardShape = Readonly<ShapeBounds & { id: string; kind: ShapeKind }>
+} as const satisfies Record<ShapeKind, { label: string; shortcut: string; width: number; height: number }>
 
 export const shapeKinds = Object.keys(shapeDefinitions) as readonly ShapeKind[]
 export const minimumShapeSize = 12
