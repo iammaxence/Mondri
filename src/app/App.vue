@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { PanelLeft, Search } from '@lucide/vue'
 import { onMounted, onUnmounted, ref } from 'vue'
-import { BoardEditor } from '../features/board-editor'
+import { BoardEditor, defaultPencilStyle } from '../features/board-editor'
 import type { BoardOffset } from '../features/board-editor'
 import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces } from '../features/workspaces'
 import type { DialogMode, FinderResult } from '../features/workspaces'
@@ -11,6 +11,7 @@ const {
   initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, editBoard, flush,
 } = useWorkspaces()
 const sidebarOpen = ref(true)
+const pencilStyle = ref(defaultPencilStyle)
 const boardOffsets = new Map<string, BoardOffset>()
 const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string }>()
 
@@ -142,6 +143,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
         <BoardEditor
           v-if="activeBoard"
           :key="activeBoard.id"
+          v-model:pencil-style="pencilStyle"
           :initial-shapes="activeBoard.scene"
           :initial-offset="boardOffsets.get(activeBoard.id)"
           @edit="editBoard"

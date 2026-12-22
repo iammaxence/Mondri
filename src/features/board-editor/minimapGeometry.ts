@@ -1,4 +1,4 @@
-import type { BoardScene, Point, ShapeBounds } from '../../shared/boardScene'
+import type { BoardElement, BoardScene, Point, ShapeBounds } from '../../shared/boardScene'
 
 export type Size = Readonly<{ width: number; height: number }>
 
@@ -17,8 +17,40 @@ function include(bounds: Bounds, rect: ShapeBounds): Bounds {
   }
 }
 
+export function elementBounds(element: BoardElement): ShapeBounds {
+  const { x, y, rotation = 0 } = element
+  if (element.kind === 'circle' || (element.kind === 'rectangle' && !rotation)) return element
+
+  const angle = rotation * Math.PI / 180
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const points = element.kind === 'stroke' ? element.points : [
+    { x: 0, y: 0 },
+    { x: element.width, y: 0 },
+    { x: 0, y: element.height },
+    { x: element.width, y: element.height },
+  ]
+  const bounds = points.reduce((rect, point) => {
+    const rx = point.x * cos - point.y * sin
+    const ry = point.x * sin + point.y * cos
+    return {
+      left: Math.min(rect.left, rx),
+      right: Math.max(rect.right, rx),
+      top: Math.min(rect.top, ry),
+      bottom: Math.max(rect.bottom, ry),
+    }
+  }, { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity })
+  const pad = element.kind === 'stroke' ? element.strokeWidth / 2 : 0
+
+  return {
+    x: x + bounds.left - pad, y: y + bounds.top - pad,
+    width: bounds.right - bounds.left + 2 * pad,
+    height: bounds.bottom - bounds.top + 2 * pad,
+  }
+}
+
 export function sceneBounds(scene: BoardScene): Bounds {
-  return scene.reduce(include, { left: 0, top: 0, right: 0, bottom: 0 })
+  return scene.reduce((bounds, element) => include(bounds, elementBounds(element)), { left: 0, top: 0, right: 0, bottom: 0 })
 }
 
 export function fitMinimap(bounds: Bounds, viewport: ShapeBounds): MinimapProjection {

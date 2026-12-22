@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import Konva from 'konva'
-import { onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import { computed, ref, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import BoardMinimap from './BoardMinimap.vue'
 import BoardToolbar from './BoardToolbar.vue'
 import ShapeContextMenu from './ShapeContextMenu.vue'
 import { useBoardShapes } from './useBoardShapes'
 import { shapeKindForShortcut } from './shapes'
+import { defaultPencilStyle } from './pencil'
+import { useBoardPencil } from './useBoardPencil'
 import { useBoardViewport } from './useBoardViewport'
 import type { Point, ShapeKind } from './shapes'
-import type { BoardScene } from '../../shared/boardScene'
+import type { BoardScene, PencilStyle } from '../../shared/boardScene'
 
 const props = withDefaults(defineProps<{ initialShapes?: BoardScene; initialOffset?: Point }>(), {
   initialShapes: () => [],
   initialOffset: () => ({ x: 0, y: 0 }),
 })
+const pencilStyle = defineModel<PencilStyle>('pencilStyle', { default: () => defaultPencilStyle })
+const isPencil = ref(false)
 const emit = defineEmits<{ edit: [scene: BoardScene]; viewportMove: [offset: Point] }>()
 const host = useTemplateRef<HTMLDivElement>('host')
 const viewportSize = shallowRef({ width: 0, height: 0 })
@@ -29,10 +33,12 @@ const {
   prepareShape,
   cancelShapePlacement,
   attachShapes,
+  addStroke,
   deleteSelectedShape,
   closeShapeMenu,
   shapeMenuPosition,
-} = useBoardShapes(props.initialShapes, isPanning, scene => emit('edit', scene))
+} = useBoardShapes(props.initialShapes, computed(() => isPanning.value || isPencil.value), scene => emit('edit', scene))
+const pencil = useBoardPencil(pencilStyle, offset, addStroke)
 let stage: Konva.Stage | undefined
 let observer: ResizeObserver | undefined
 
@@ -40,12 +46,25 @@ function focusCanvas() {
   host.value?.focus({ preventScroll: true })
 }
 
+function leavePencil() {
+  pencil.cancel()
+  isPencil.value = false
+}
+
+function choosePencil() {
+  leavePan()
+  cancelShapePlacement()
+  isPencil.value = true
+}
+
 function chooseSelect() {
+  leavePencil()
   leavePan()
   cancelShapePlacement()
 }
 
 function choosePan() {
+  leavePencil()
   isPanning.value = true
   focusCanvas()
 }
@@ -54,10 +73,36 @@ function handleCanvasPointerdown(event: PointerEvent) {
   if (event.button !== 0) return
 
   focusCanvas()
-  startDrag(event)
+  if (isPencil.value) pencil.begin(event)
+  else startDrag(event)
+}
+
+function movePointer(event: PointerEvent) {
+  if (isPencil.value) pencil.move(event)
+  else moveDrag(event)
+}
+
+function finishPointer(event: PointerEvent) {
+  if (isPencil.value) pencil.finish(event)
+  else stopDrag(event)
+}
+
+function cancelPointer(event: PointerEvent) {
+  pencil.cancel(event)
+  stopDrag(event)
+}
+
+function handleScroll(event: WheelEvent) {
+  if (pencil.drawing()) {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) event.preventDefault()
+    return
+  }
+
+  scroll(event)
 }
 
 function queueShape(kind: ShapeKind) {
+  leavePencil()
   leavePan()
   prepareShape(kind)
   focusCanvas()
@@ -107,7 +152,9 @@ onMounted(() => {
 
   viewportSize.value = { width: container.clientWidth, height: container.clientHeight }
   const canvas = new Konva.Stage({ container, ...viewportSize.value })
-  attachViewport(attachShapes(canvas))
+  const content = attachShapes(canvas)
+  attachViewport(content)
+  pencil.attachPencil(content)
   stage = canvas
 
   observer = new ResizeObserver(() => {
@@ -124,6 +171,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleShapeShortcut)
+  pencil.cancel()
   stopDrag()
   observer?.disconnect()
   stage?.destroy()
@@ -135,16 +183,16 @@ onUnmounted(() => {
     <div
       ref="host"
       class="board-canvas"
-      :class="{ 'is-placing': isPlacingShape, 'is-panning': isPanning, 'is-dragging': isDragging }"
+      :class="{ 'is-placing': isPlacingShape || isPencil, 'is-panning': isPanning, 'is-dragging': isDragging }"
       role="region"
       aria-label="Board canvas"
       tabindex="0"
       @pointerdown="handleCanvasPointerdown"
-      @pointermove="moveDrag"
-      @pointerup="stopDrag"
-      @pointercancel="stopDrag"
-      @lostpointercapture="stopDrag"
-      @wheel="scroll"
+      @pointermove="movePointer"
+      @pointerup="finishPointer"
+      @pointercancel="cancelPointer"
+      @lostpointercapture="cancelPointer"
+      @wheel="handleScroll"
       @keydown="handleCanvasKeydown"
     />
     <BoardMinimap
@@ -155,8 +203,11 @@ onUnmounted(() => {
       @navigate="setOffset"
     />
     <BoardToolbar
-      :select-active="!isPlacingShape && !isPanning"
+      v-model:pencil-style="pencilStyle"
+      :select-active="!isPlacingShape && !isPanning && !isPencil"
+      :pencil-active="isPencil"
       :pan-active="isPanning"
+      @choose-pencil="choosePencil"
       @choose-select="chooseSelect"
       @choose-pan="choosePan"
       @choose-shape="queueShape"

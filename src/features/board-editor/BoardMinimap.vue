@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Map } from '@lucide/vue'
 import { computed, ref, shallowRef, useId, useTemplateRef } from 'vue'
-import { fitMinimap, fromMinimap, minimapSize, sceneBounds, toMinimap } from './minimapGeometry'
+import { elementBounds, fitMinimap, fromMinimap, minimapSize, sceneBounds, toMinimap } from './minimapGeometry'
 import type { MinimapProjection, Size } from './minimapGeometry'
 import type { BoardScene, Point, ShapeBounds } from '../../shared/boardScene'
 
@@ -28,7 +28,7 @@ const box = computed(() => boundsStyle(viewport.value))
 const previews = computed(() => props.scene.map(shape => ({
   id: shape.id,
   circle: shape.kind === 'circle',
-  style: boundsStyle(shape),
+  style: { ...boundsStyle(elementBounds(shape)), backgroundColor: shape.kind === 'stroke' ? shape.color : undefined },
 })))
 
 function positionStyle({ x, y }: Point) {

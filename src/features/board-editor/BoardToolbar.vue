@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { Circle, Grip, Hand, MousePointer2, RotateCw, Shapes, Square, Type } from '@lucide/vue'
-import { nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef } from 'vue'
+import { Circle, Grip, Hand, MousePointer2, Pencil, RotateCw, Shapes, Square, Type } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef } from 'vue'
 
+import { defaultPencilStyle, pencilColors } from './pencil'
+import type { PencilStyle } from '../../shared/boardScene'
 import { shapeDefinitions, shapeKinds } from './shapes'
 import type { Point, ShapeKind } from './shapes'
 type Drag = Readonly<{ pointerId: number; start: Point; origin: Point }>
 
 const shapeIcons = { rectangle: Square, circle: Circle } satisfies Record<ShapeKind, unknown>
-defineProps<{ selectActive: boolean; panActive: boolean }>()
-const emit = defineEmits<{ chooseSelect: []; choosePan: []; chooseShape: [kind: ShapeKind] }>()
+defineProps<{ selectActive: boolean; panActive: boolean; pencilActive?: boolean }>()
+const pencilStyle = defineModel<PencilStyle>('pencilStyle', { default: () => defaultPencilStyle })
+const emit = defineEmits<{ choosePencil: []; chooseSelect: []; choosePan: []; chooseShape: [kind: ShapeKind] }>()
 const keyOffsets: Partial<Record<string, Point>> = {
   ArrowLeft: { x: -10, y: 0 },
   ArrowRight: { x: 10, y: 0 },
@@ -17,9 +20,16 @@ const keyOffsets: Partial<Record<string, Point>> = {
 }
 const toolbar = useTemplateRef<HTMLDivElement>('toolbar')
 const shapeButton = useTemplateRef<HTMLButtonElement>('shapeButton')
+const pencilButton = useTemplateRef<HTMLButtonElement>('pencilButton')
 const picker = useTemplateRef<HTMLDivElement>('picker')
 const pickerId = useId()
-const pickerOpen = ref(false)
+const openPanel = ref<'shape' | 'pencil'>()
+const pickerOpen = computed(() => openPanel.value === 'shape')
+const pencilOpen = computed(() => openPanel.value === 'pencil')
+
+function panelAnchor() {
+  return pencilOpen.value ? pencilButton.value : shapeButton.value
+}
 const pickerPosition = shallowRef<Point>({ x: 0, y: 0 })
 const orientation = ref<'vertical' | 'horizontal'>('vertical')
 const position = shallowRef<Point>()
@@ -41,7 +51,7 @@ function fit(candidate = position.value) {
 
 function fitPicker() {
   const panel = picker.value
-  const anchor = shapeButton.value
+  const anchor = panelAnchor()
   const viewport = toolbar.value?.parentElement
   if (!panel || !anchor || !viewport) return
 
@@ -64,8 +74,9 @@ function fitPicker() {
 }
 
 function closePicker(restoreFocus = false) {
-  pickerOpen.value = false
-  if (restoreFocus) shapeButton.value?.focus()
+  const anchor = panelAnchor()
+  openPanel.value = undefined
+  if (restoreFocus) anchor?.focus()
 }
 
 async function togglePicker() {
@@ -74,10 +85,27 @@ async function togglePicker() {
     return
   }
 
-  pickerOpen.value = true
+  openPanel.value = 'shape'
   await nextTick()
   fitPicker()
   picker.value?.querySelector('button')?.focus()
+}
+
+async function togglePencil() {
+  emit('choosePencil')
+  if (pencilOpen.value) {
+    closePicker()
+    return
+  }
+
+  openPanel.value = 'pencil'
+  await nextTick()
+  fitPicker()
+  picker.value?.querySelector('input')?.focus()
+}
+
+function changeWidth(event: Event) {
+  pencilStyle.value = { ...pencilStyle.value, strokeWidth: (event.target as HTMLInputElement).valueAsNumber }
 }
 
 function chooseSelect() {
@@ -103,8 +131,8 @@ function dismissPickerOnFocusExit(event: FocusEvent) {
 }
 
 function dismissOutsidePicker(event: PointerEvent) {
-  if (!pickerOpen.value || !(event.target instanceof Node)) return
-  if (!picker.value?.contains(event.target) && !shapeButton.value?.contains(event.target)) {
+  if (!openPanel.value || !(event.target instanceof Node)) return
+  if (!picker.value?.contains(event.target) && !panelAnchor()?.contains(event.target)) {
     closePicker()
   }
 }
@@ -154,7 +182,7 @@ onMounted(() => {
   fit()
   observer = new ResizeObserver(() => {
     fit()
-    if (pickerOpen.value) void nextTick(fitPicker)
+    if (openPanel.value) void nextTick(fitPicker)
   })
   observer.observe(viewport)
   document.addEventListener('pointerdown', dismissOutsidePicker)
@@ -211,11 +239,26 @@ onUnmounted(() => {
         aria-label="Shapes"
         title="Shapes"
         :aria-expanded="pickerOpen"
-        :aria-pressed="!selectActive && !panActive"
+        :aria-pressed="!selectActive && !panActive && !pencilActive"
         :aria-controls="pickerOpen ? pickerId : undefined"
         @click="togglePicker"
       >
         <Shapes
+          :size="19"
+          aria-hidden="true"
+        />
+      </button>
+      <button
+        ref="pencilButton"
+        type="button"
+        aria-label="Pencil"
+        title="Pencil"
+        :aria-pressed="pencilActive ?? false"
+        :aria-expanded="pencilOpen"
+        :aria-controls="pencilOpen ? pickerId : undefined"
+        @click="togglePencil"
+      >
+        <Pencil
           :size="19"
           aria-hidden="true"
         />
@@ -257,31 +300,69 @@ onUnmounted(() => {
     </button>
   </div>
   <div
-    v-if="pickerOpen"
+    v-if="openPanel"
     :id="pickerId"
     ref="picker"
     class="shape-picker"
+    :class="{ 'pencil-settings': pencilOpen }"
     role="group"
-    aria-label="Choose a shape"
+    :aria-label="pencilOpen ? 'Pencil settings' : 'Choose a shape'"
     :style="{ left: `${pickerPosition.x}px`, top: `${pickerPosition.y}px` }"
     @keydown.esc.stop="closePicker(true)"
     @focusout="dismissPickerOnFocusExit"
   >
-    <button
-      v-for="kind in shapeKinds"
-      :key="kind"
-      type="button"
-      :aria-keyshortcuts="shapeDefinitions[kind].shortcut"
-      @click="chooseShape(kind)"
-    >
-      <component
-        :is="shapeIcons[kind]"
-        :size="18"
+    <template v-if="pencilOpen">
+      <label class="pencil-width">
+        Stroke width
+        <output>{{ pencilStyle.strokeWidth }} px</output>
+        <input
+          type="range"
+          aria-label="Stroke width"
+          min="1"
+          max="32"
+          :value="pencilStyle.strokeWidth"
+          @input="changeWidth"
+        >
+      </label>
+      <div
+        class="pencil-preview"
         aria-hidden="true"
-      />
-      <span>{{ shapeDefinitions[kind].label }}</span>
-      <kbd aria-hidden="true">{{ shapeDefinitions[kind].shortcut }}</kbd>
-    </button>
+      >
+        <span :style="{ height: pencilStyle.strokeWidth + 'px', backgroundColor: pencilStyle.color }" />
+      </div>
+      <div
+        class="pencil-colors"
+        role="group"
+        aria-label="Stroke color"
+      >
+        <button
+          v-for="color in pencilColors"
+          :key="color.value"
+          type="button"
+          :aria-label="color.label"
+          :aria-pressed="pencilStyle.color === color.value"
+          :style="{ backgroundColor: color.value }"
+          @click="pencilStyle = { ...pencilStyle, color: color.value }"
+        />
+      </div>
+    </template>
+    <template v-else>
+      <button
+        v-for="kind in shapeKinds"
+        :key="kind"
+        type="button"
+        :aria-keyshortcuts="shapeDefinitions[kind].shortcut"
+        @click="chooseShape(kind)"
+      >
+        <component
+          :is="shapeIcons[kind]"
+          :size="18"
+          aria-hidden="true"
+        />
+        <span>{{ shapeDefinitions[kind].label }}</span>
+        <kbd aria-hidden="true">{{ shapeDefinitions[kind].shortcut }}</kbd>
+      </button>
+    </template>
   </div>
 </template>
 
@@ -414,5 +495,52 @@ onUnmounted(() => {
   gap: 2px;
   padding: 4px 0;
   border-block: 1px solid var(--color-border);
+}
+.pencil-settings {
+  inline-size: 198px;
+  padding: 10px;
+}
+
+.pencil-width {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  font-size: 0.875rem;
+
+  input {
+    grid-column: 1 / -1;
+    inline-size: 100%;
+    margin: 0;
+    accent-color: #426b55;
+  }
+}
+
+.pencil-preview {
+  display: grid;
+  place-items: center;
+  min-block-size: 34px;
+
+  span {
+    inline-size: 65%;
+    border-radius: 999px;
+  }
+}
+
+.pencil-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+
+  button {
+    inline-size: 22px;
+    block-size: 22px;
+    padding: 0;
+    border-radius: 50%;
+
+    &[aria-pressed='true'] {
+      outline: 2px solid currentColor;
+      outline-offset: 1px;
+    }
+  }
 }
 </style>

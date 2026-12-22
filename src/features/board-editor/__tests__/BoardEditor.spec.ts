@@ -233,3 +233,76 @@ describe('Board minimap', () => {
     }
   })
 })
+
+describe('Board pencil', () => {
+  it('should open the pencil settings when Pencil is selected', async () => {
+    // Given
+    const editor = mountEditor()
+
+    try {
+      // When
+      editor.selectTool('Pencil')
+      await nextTick()
+
+      // Then
+      expect(editor.toolPressed('Pencil')).toBe('true')
+      expect(editor.container.querySelector('[aria-label="Pencil settings"]')).not.toBeNull()
+    } finally {
+      editor.cleanup()
+    }
+  })
+
+  it('should save a panned stroke in board coordinates when drawing with custom settings', async () => {
+    // Given
+    const editor = mountEditor({ x: 40, y: -15 })
+    editor.selectTool('Pencil')
+    await nextTick()
+    const width = editor.container.querySelector<HTMLInputElement>('[aria-label="Stroke width"]')!
+    width.value = '12'
+    width.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    editor.container.querySelector<HTMLButtonElement>('[aria-label="Cobalt"]')!.click()
+    await nextTick()
+
+    try {
+      // When
+      sendPointer(editor.canvas, 'pointerdown', 70, 50)
+      sendPointer(editor.canvas, 'pointermove', 90, 60)
+      sendPointer(editor.canvas, 'pointerup', 120, 45)
+
+      // Then
+      expect(editor.onEdit).toHaveBeenCalledExactlyOnceWith([{
+        id: expect.any(String),
+        kind: 'stroke',
+        x: 30,
+        y: 65,
+        color: '#2047d6',
+        strokeWidth: 12,
+        points: [{ x: 0, y: 0 }, { x: 20, y: 10 }, { x: 50, y: -5 }],
+      }])
+    } finally {
+      editor.cleanup()
+    }
+  })
+
+  it.each(['pointer cancellation', 'switching tools'])('should discard the draft when %s interrupts the stroke', (interruption) => {
+    // Given
+    const editor = mountEditor()
+    editor.selectTool('Pencil')
+    sendPointer(editor.canvas, 'pointerdown', 70, 50)
+    sendPointer(editor.canvas, 'pointermove', 90, 80)
+
+    try {
+      // When
+      if (interruption === 'pointer cancellation') sendPointer(editor.canvas, 'pointercancel', 90, 80)
+      else editor.selectTool('Select')
+      sendPointer(editor.canvas, 'pointerup', 90, 80)
+
+      // Then
+      expect(editor.onEdit).not.toHaveBeenCalled()
+      expect(editor.canvas.hasPointerCapture(1)).toBe(false)
+    } finally {
+      editor.cleanup()
+    }
+  })
+})

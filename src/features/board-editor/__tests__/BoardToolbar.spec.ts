@@ -29,7 +29,7 @@ function mountToolbar(selectActive = true) {
 }
 
 describe('BoardToolbar', () => {
-  it('should show four tool icons in a vertical bar when the toolbar opens', async () => {
+  it('should show five tool icons in a vertical bar when the toolbar opens', async () => {
     // Given
     const { toolbar, cleanup } = mountToolbar()
 
@@ -39,8 +39,8 @@ describe('BoardToolbar', () => {
       expect(toolbar.dataset.orientation).toBe('vertical')
       expect(toolbar.style.left).toBe('12px')
       expect(toolbar.style.top).toBe('80px')
-      const tools = [...toolbar.querySelectorAll('button[aria-label="Select"], button[aria-label="Shapes"], button[aria-label="Text"], button[aria-label="Pan"]')]
-      expect(tools.map(tool => tool.getAttribute('aria-label'))).toEqual(['Select', 'Shapes', 'Text', 'Pan'])
+      const tools = [...toolbar.querySelectorAll('button[aria-label="Select"], button[aria-label="Shapes"], button[aria-label="Pencil"], button[aria-label="Text"], button[aria-label="Pan"]')]
+      expect(tools.map(tool => tool.getAttribute('aria-label'))).toEqual(['Select', 'Shapes', 'Pencil', 'Text', 'Pan'])
       expect(tools.every(tool => tool.querySelector('svg'))).toBe(true)
       expect(tools.filter(tool => tool.hasAttribute('disabled')).map(tool => tool.getAttribute('aria-label')))
         .toEqual(['Text'])

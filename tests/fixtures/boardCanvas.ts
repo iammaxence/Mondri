@@ -37,9 +37,29 @@ class Stage {
 
 class Layer {
   position() {}
+  add() {}
 }
 
-export const konvaMock = { default: { Stage, Layer } }
+class Line {
+  position() { return { x: 0, y: 0 } }
+  points() {}
+  id() {}
+  scale() {}
+  rotation() {}
+  stroke() {}
+  strokeWidth() {}
+  lineCap() {}
+  lineJoin() {}
+  hitStrokeWidth() {}
+  radius() {}
+  fill() {}
+  on() {}
+  draggable() {}
+  destroy() {}
+  getLayer() { return undefined }
+}
+
+export const konvaMock = { default: { Stage, Layer, Line, Circle: Line } }
 
 export function stubCanvasResizeObserver() {
   const observers = new Map<Element, { resize: () => void; disconnect: () => void }>()

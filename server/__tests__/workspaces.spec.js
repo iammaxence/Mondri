@@ -34,7 +34,10 @@ test('should restore workspace context and isolated drawings when the server res
     assert.equal(status, 201)
     const { body: b } = await api.request('/workspaces', 'POST', { name: 'Beta' })
     const { body: second } = await api.request(`/workspaces/${a.id}/boards`, 'POST', { name: 'Architecture' })
-    const drawing = [{ id: 'shape', kind: 'circle', x: 10, y: 20, width: 96, height: 96 }]
+    const drawing = [
+      { id: 'shape', kind: 'circle', x: 10, y: 20, width: 96, height: 96, rotation: 30 },
+      { id: 'pencil', kind: 'stroke', x: -8, y: 60, strokeWidth: 37.5, rotation: -45, color: '#2047d6', points: [{ x: 0, y: 0 }, { x: 30, y: -20 }] },
+    ]
     await api.request(`/workspaces/${a.id}`, 'PATCH', { brief: 'Workspace context' })
     await api.request(`/boards/${second.id}`, 'PATCH', { instructions: 'Board context' })
     assert.equal((await api.request(`/boards/${second.id}/scene`, 'PUT', { revision: 0, scene: drawing })).status, 200)

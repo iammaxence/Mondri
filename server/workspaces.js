@@ -29,16 +29,35 @@ function sceneFrom(value) {
   if (!Array.isArray(value)) throw new RequestError(400, 'Invalid board scene.')
   const ids = new Set()
   return value.map(shape => {
+    if (!shape || typeof shape.id !== 'string' || !shape.id || ids.has(shape.id)) {
+      throw new RequestError(400, 'Invalid element in board scene.')
+    }
+    ids.add(shape.id)
+    const { rotation } = shape
+    if (rotation !== undefined && !finite(rotation)) {
+      throw new RequestError(400, 'Invalid element rotation.')
+    }
+    const angle = rotation === undefined ? {} : { rotation }
+
+    if (shape.kind === 'stroke') {
+      const { id, kind, x, y, strokeWidth, color, points } = shape
+      if (
+        ![x, y].every(finite) || !finite(strokeWidth) || strokeWidth <= 0 ||
+        typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color) ||
+        !Array.isArray(points) || !points.length || !points.every(point => point && finite(point.x) && finite(point.y))
+      ) throw new RequestError(400, 'Invalid pencil stroke in board scene.')
+
+      return { id, kind, x, y, ...angle, strokeWidth, color, points: points.map(({ x, y }) => ({ x, y })) }
+    }
+
     if (
-      !shape || typeof shape.id !== 'string' || !shape.id || ids.has(shape.id) ||
       !['rectangle', 'circle'].includes(shape.kind) ||
       ![shape.x, shape.y, shape.width, shape.height].every(finite) ||
       shape.width <= 0 || shape.height <= 0 ||
       (shape.kind === 'circle' && shape.width !== shape.height)
     ) throw new RequestError(400, 'Invalid shape in board scene.')
-    ids.add(shape.id)
     const { id, kind, x, y, width, height } = shape
-    return { id, kind, x, y, width, height }
+    return { id, kind, x, y, width, height, ...angle }
   })
 }
 

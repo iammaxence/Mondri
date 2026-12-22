@@ -1,31 +1,33 @@
 import Konva from 'konva'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
-import { applyShapeBounds, createShapeNode, readShapeBounds } from './shapeRenderer'
+import { applyShapeBounds, applyStroke, createShapeNode, createStrokeNode, readShapeBounds, readStroke } from './shapeRenderer'
 import { createShape, minimumShapeSize } from './shapes'
-import type { BoardShape, Point, ShapeKind } from './shapes'
+import type { Point, ShapeKind } from './shapes'
+import type { BoardElement, BoardScene, BoardStroke } from '../../shared/boardScene'
 
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const rectangleAnchors = [...corners, 'middle-left', 'middle-right', 'top-center', 'bottom-center']
 
 export function useBoardShapes(
-  initialShapes: readonly BoardShape[],
-  isPanning: Readonly<Ref<boolean>>,
-  onEdit: (shapes: readonly BoardShape[]) => void,
+  initialShapes: BoardScene,
+  shapeEditingBlocked: Readonly<Ref<boolean>>,
+  onEdit: (shapes: BoardScene) => void,
 ) {
   const pendingShape = ref<ShapeKind>()
   const isPlacingShape = computed(() => pendingShape.value !== undefined)
   const shapeMenuPosition = shallowRef<Point>()
   const shapes = shallowRef(initialShapes)
   const nodes = new Map<string, Konva.Shape>()
+  let renderElement: ((element: BoardElement) => Konva.Shape) | undefined
   let transformer: Konva.Transformer | undefined
 
-  const canDragShapes = computed(() => !isPanning.value && !isPlacingShape.value)
+  const canDragShapes = computed(() => !shapeEditingBlocked.value && !isPlacingShape.value)
   watch(canDragShapes, (enabled) => {
     nodes.forEach(node => node.draggable(enabled))
   }, { flush: 'sync' })
 
-  watch(isPanning, (active) => {
+  watch(shapeEditingBlocked, (active) => {
     if (!active) return
 
     cancelShapePlacement()
@@ -60,6 +62,12 @@ export function useBoardShapes(
     onEdit(shapes.value)
   }
 
+  function addStroke(stroke: BoardStroke) {
+    renderElement?.(stroke)
+    shapes.value = [...shapes.value, stroke]
+    onEdit(shapes.value)
+  }
+
   function attachShapes(canvas: Konva.Stage) {
     const layer = new Konva.Layer()
     canvas.add(layer)
@@ -72,31 +80,45 @@ export function useBoardShapes(
 
       if (!transformer) {
         transformer = new Konva.Transformer({
-          rotateEnabled: false,
+          rotateEnabled: true,
           flipEnabled: false,
           ignoreStroke: true,
           shiftBehavior: 'none',
           borderStroke: '#426b55',
           anchorStroke: '#426b55',
-          boundBoxFunc: (previous, next) =>
-            next.width < minimumShapeSize || next.height < minimumShapeSize ? previous : next,
         })
         layer.add(transformer)
       }
 
+      const stroke = shapes.value.some(element => element.id === node.id() && element.kind === 'stroke')
       const isCircle = node instanceof Konva.Circle
-      transformer.keepRatio(isCircle)
-      transformer.enabledAnchors(isCircle ? corners : rectangleAnchors)
+      const minimum = stroke ? 1 : minimumShapeSize
+      transformer.boundBoxFunc((previous, next) =>
+        next.width < minimum || next.height < minimum ? previous : next,
+      )
+      transformer.ignoreStroke(!stroke)
+      transformer.keepRatio(isCircle || stroke)
+      transformer.enabledAnchors(isCircle || stroke ? corners : rectangleAnchors)
       transformer.nodes([node])
       transformer.moveToTop()
     }
 
-    function addShapeNode(shape: BoardShape) {
-      const node = createShapeNode(shape)
+    function addShapeNode(shape: BoardElement) {
+      const node = shape.kind === 'stroke' ? createStrokeNode(shape) : createShapeNode(shape)
       node.on('transformend dragend', () => {
-        const bounds = readShapeBounds(node)
-        shapes.value = shapes.value.map(item => item.id === shape.id ? { ...item, ...bounds } : item)
-        applyShapeBounds(node, bounds)
+        shapes.value = shapes.value.map(element => {
+          if (element.id !== shape.id) return element
+
+          if (element.kind === 'stroke') {
+            const updated = readStroke(node, element)
+            applyStroke(node, updated)
+            return updated
+          }
+
+          const bounds = readShapeBounds(node)
+          applyShapeBounds(node, bounds)
+          return { ...element, ...bounds, rotation: node.rotation() || undefined }
+        })
         transformer?.forceUpdate()
         onEdit(shapes.value)
       })
@@ -106,10 +128,11 @@ export function useBoardShapes(
       return node
     }
 
+    renderElement = addShapeNode
     shapes.value.forEach(addShapeNode)
 
     canvas.on('contextmenu', (event) => {
-      if (isPanning.value) {
+      if (shapeEditingBlocked.value) {
         event.evt.preventDefault()
         return
       }
@@ -128,7 +151,7 @@ export function useBoardShapes(
     })
 
     canvas.on('pointerdown', (event) => {
-      if (isPanning.value || event.evt.button !== 0 || (transformer && event.target.getParent() === transformer)) return
+      if (shapeEditingBlocked.value || event.evt.button !== 0 || (transformer && event.target.getParent() === transformer)) return
 
       const nodeAtPointer = nodes.get(event.target.id())
       if (nodeAtPointer) {
@@ -162,6 +185,7 @@ export function useBoardShapes(
     prepareShape,
     cancelShapePlacement,
     attachShapes,
+    addStroke,
     deleteSelectedShape,
     closeShapeMenu,
     shapeMenuPosition,
