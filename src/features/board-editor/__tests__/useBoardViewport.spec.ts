@@ -62,19 +62,34 @@ describe('Board viewport', () => {
     }
   })
 
-  it('should let modified scrolling through when the control key is held', () => {
+  it('should keep the point under the pointer fixed when a pinch zooms in', () => {
     // Given
-    const viewport = useBoardViewport({ x: 0, y: 0 }, vi.fn())
+    const viewport = useBoardViewport({ x: 10, y: -20 }, vi.fn())
     const host = document.createElement('div')
     host.addEventListener('wheel', viewport.scroll)
 
     // When
-    const event = new WheelEvent('wheel', { deltaY: 60, ctrlKey: true, cancelable: true })
+    const event = new WheelEvent('wheel', {
+      deltaY: -300 * Math.log(2), clientX: 120, clientY: 60, ctrlKey: true, cancelable: true,
+    })
     host.dispatchEvent(event)
 
     // Then
-    expect(viewport.offset.value).toEqual({ x: 0, y: 0 })
-    expect(event.defaultPrevented).toBe(false)
+    expect(viewport.zoom.value).toBeCloseTo(2)
+    expect(viewport.offset.value.x).toBeCloseTo(-100)
+    expect(viewport.offset.value.y).toBeCloseTo(-100)
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('should clamp the zoom when a requested scale exceeds the maximum', () => {
+    // Given
+    const viewport = useBoardViewport({ x: 0, y: 0 }, vi.fn())
+
+    // When
+    viewport.setZoom(20, { x: 0, y: 0 })
+
+    // Then
+    expect(viewport.zoom.value).toBe(4)
   })
 
   it('should release pointer capture and leave Pan mode when panning is interrupted', () => {

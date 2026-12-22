@@ -3,7 +3,7 @@ import { onMounted, useTemplateRef, watch } from 'vue'
 import { maximumTextLength, textFontFamily, textLineHeight } from './boardText'
 import type { BoardText, Point, TextStyle } from '../../shared/boardScene'
 
-const props = defineProps<{ element: BoardText; offset: Point; format: TextStyle }>()
+const props = defineProps<{ element: BoardText; offset: Point; zoom?: number; format: TextStyle }>()
 const value = defineModel<string>({ required: true })
 const emit = defineEmits<{ finish: []; cancel: [] }>()
 const input = useTemplateRef<HTMLTextAreaElement>('input')
@@ -46,14 +46,14 @@ onMounted(() => {
     :maxlength="maximumTextLength"
     rows="1"
     :style="{
-      left: element.x + offset.x + 'px',
-      top: element.y + offset.y + 'px',
+      left: element.x * (zoom ?? 1) + offset.x + 'px',
+      top: element.y * (zoom ?? 1) + offset.y + 'px',
       width: element.width + 'px',
       fontFamily: textFontFamily,
       fontSize: format.fontSize + 'px',
       textAlign: format.alignment,
       lineHeight: textLineHeight,
-      transform: 'rotate(' + (element.rotation ?? 0) + 'deg)',
+      transform: 'scale(' + (zoom ?? 1) + ') rotate(' + (element.rotation ?? 0) + 'deg)',
     }"
     @keydown.stop="handleKeydown"
   />

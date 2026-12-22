@@ -1,5 +1,6 @@
 import type Konva from 'konva'
 import { computed, ref, shallowRef } from 'vue'
+import { maximumZoom, minimumZoom, zoomAround } from './viewportGeometry'
 import type { Point } from './shapes'
 
 type PanDrag = Readonly<{
@@ -8,16 +9,22 @@ type PanDrag = Readonly<{
   lastPoint: Point
 }>
 
-export function useBoardViewport(initialOffset: Point, onMove: (offset: Point) => void) {
+export function useBoardViewport(
+  initialOffset: Point,
+  onMove: (offset: Point) => void,
+  zoomOptions?: { initial: number; onChange: (zoom: number) => void },
+) {
   const isPanning = ref(false)
   const isDragging = ref(false)
   const offset = shallowRef(initialOffset)
+  const zoom = ref(zoomOptions?.initial ?? 1)
   let layer: Konva.Layer | undefined
   let drag: PanDrag | undefined
 
   function attachViewport(content: Konva.Layer) {
     layer = content
     layer.position(offset.value)
+    layer.scale({ x: zoom.value, y: zoom.value })
   }
 
   function setOffset(next: Point) {
@@ -26,6 +33,17 @@ export function useBoardViewport(initialOffset: Point, onMove: (offset: Point) =
     offset.value = next
     layer?.position(next)
     onMove(next)
+  }
+
+  function setZoom(requested: number, anchor: Point) {
+    const next = Math.min(maximumZoom, Math.max(minimumZoom, requested))
+    if (zoom.value === next) return
+
+    const nextOffset = zoomAround(anchor, offset.value, zoom.value, next)
+    zoom.value = next
+    layer?.scale({ x: next, y: next })
+    setOffset(nextOffset)
+    zoomOptions?.onChange(next)
   }
 
   function moveBy({ x, y }: Point) {
@@ -68,8 +86,8 @@ export function useBoardViewport(initialOffset: Point, onMove: (offset: Point) =
     moveBy(delta)
   }
 
-  function scroll(event: WheelEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+  function scroll(event: WheelEvent, zoomAnchor?: Point) {
+    if (event.metaKey || event.altKey || event.shiftKey) return
 
     const host = event.currentTarget as HTMLElement
     const mode = event.deltaMode
@@ -81,8 +99,17 @@ export function useBoardViewport(initialOffset: Point, onMove: (offset: Point) =
     if (!event.deltaX && !event.deltaY) return
 
     event.preventDefault()
+    if (event.ctrlKey || zoomAnchor) {
+      const { left, top } = host.getBoundingClientRect()
+      setZoom(zoom.value * Math.exp(-event.deltaY * yUnit / 300), zoomAnchor ?? {
+        x: event.clientX - left,
+        y: event.clientY - top,
+      })
+      return
+    }
+
     moveBy({ x: -event.deltaX * xUnit, y: -event.deltaY * yUnit })
   }
 
-  return { offset: computed(() => offset.value), setOffset, isPanning, isDragging, attachViewport, leavePan, startDrag, moveDrag, stopDrag, scroll }
+  return { zoom: computed(() => zoom.value), setZoom, offset: computed(() => offset.value), setOffset, isPanning, isDragging, attachViewport, leavePan, startDrag, moveDrag, stopDrag, scroll }
 }

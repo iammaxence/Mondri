@@ -97,6 +97,18 @@ export function useBoardShapes(
     const layer = new Konva.Layer()
     canvas.add(layer)
 
+    function resizeHandles() {
+      const zoom = layer.scaleX()
+      transformer?.setAttrs({
+        anchorSize: 10 / zoom,
+        anchorStrokeWidth: 1 / zoom,
+        borderStrokeWidth: 1 / zoom,
+        rotateAnchorOffset: 50 / zoom,
+      })
+    }
+
+    layer.on('scaleXChange', resizeHandles)
+
     function select(node: Konva.Shape | undefined) {
       if (!node) {
         clearSelection()
@@ -115,6 +127,7 @@ export function useBoardShapes(
           anchorStroke: selectionColor,
         })
         layer.add(transformer)
+        resizeHandles()
       }
 
       const stroke = shapes.value.some(element => element.id === node.id() && element.kind === 'stroke')
@@ -122,9 +135,10 @@ export function useBoardShapes(
       const isText = node instanceof Konva.Text
       const minimum = stroke || isText ? 1 : minimumShapeSize
       const minimumWidth = isText ? Math.max(minimumTextWidth, node.fontSize()) : minimum
-      transformer.boundBoxFunc((previous, next) =>
-        next.width < minimumWidth || next.height < minimum ? previous : next,
-      )
+      transformer.boundBoxFunc((previous, next) => {
+        const { x, y } = layer.getAbsoluteScale()
+        return next.width < minimumWidth * x || next.height < minimum * y ? previous : next
+      })
       transformer.ignoreStroke(!stroke)
       transformer.keepRatio(isCircle || stroke)
       transformer.enabledAnchors(isText ? ['middle-left', 'middle-right'] : isCircle || stroke ? corners : rectangleAnchors)

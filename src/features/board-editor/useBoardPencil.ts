@@ -1,5 +1,6 @@
 import Konva from 'konva'
 import type { Ref } from 'vue'
+import { boardPointAt } from './viewportGeometry'
 import { relativePoint } from './pencil'
 import type { BoardStroke, PencilStyle, Point } from '../../shared/boardScene'
 
@@ -16,6 +17,7 @@ type Gesture = {
 export function useBoardPencil(
   style: Readonly<Ref<PencilStyle>>,
   offset: Readonly<Ref<Point>>,
+  zoom: Readonly<Ref<number>>,
   commit: (stroke: BoardStroke) => void,
 ) {
   let layer: Konva.Layer | undefined
@@ -27,7 +29,7 @@ export function useBoardPencil(
 
   function boardPoint(event: PointerEvent, host: HTMLElement) {
     const rect = host.getBoundingClientRect()
-    return { x: event.clientX - rect.left - offset.value.x, y: event.clientY - rect.top - offset.value.y }
+    return boardPointAt({ x: event.clientX - rect.left, y: event.clientY - rect.top }, offset.value, zoom.value)
   }
 
   function begin(event: PointerEvent) {
@@ -60,7 +62,7 @@ export function useBoardPencil(
     if (gesture?.pointerId !== event.pointerId) return
 
     const input = event.getCoalescedEvents?.()
-    for (const sample of input?.length ? input : [event]) append(gesture, sample, 0.75)
+    for (const sample of input?.length ? input : [event]) append(gesture, sample, 0.75 / zoom.value)
     gesture.preview.points(gesture.coordinates)
     gesture.preview.getLayer()?.batchDraw()
   }

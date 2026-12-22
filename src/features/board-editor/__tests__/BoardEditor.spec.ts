@@ -360,3 +360,51 @@ describe('Board text', () => {
     }
   })
 })
+
+
+describe('Canvas zoom', () => {
+  it('should zoom around the center without editing the board when Zoom in is clicked', async () => {
+    // Given
+    const editor = mountEditor()
+    editor.resize(800, 600)
+
+    try {
+      // When
+      editor.container.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click()
+      await nextTick()
+
+      // Then
+      expect(editor.container.querySelector('[aria-label="Reset zoom"]')?.textContent?.trim()).toBe('125%')
+      expect(editor.onViewportMove).toHaveBeenCalledExactlyOnceWith({ x: -100, y: -75 })
+      expect(editor.onEdit).not.toHaveBeenCalled()
+    } finally {
+      editor.cleanup()
+    }
+  })
+
+  it.each([
+    { deltaY: -300 * Math.log(2), label: '200%' },
+    { deltaY: 300 * Math.log(2), label: '50%' },
+  ])('should zoom to $label when unmodified scrolling occurs over the minimap', async ({ deltaY, label }) => {
+    // Given
+    const editor = mountEditor()
+    editor.resize(800, 600)
+    await nextTick()
+    const minimap = editor.container.querySelector('[aria-label="Board minimap"]')!
+
+    try {
+      // When
+      const wheel = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+      minimap.dispatchEvent(wheel)
+      await nextTick()
+
+      // Then
+      expect(editor.container.querySelector('[aria-label="Reset zoom"]')?.textContent?.trim()).toBe(label)
+      expect(wheel.defaultPrevented).toBe(true)
+      expect(editor.onEdit).not.toHaveBeenCalled()
+    } finally {
+      editor.cleanup()
+    }
+  })
+
+})

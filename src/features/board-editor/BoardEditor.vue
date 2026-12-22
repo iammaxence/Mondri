@@ -3,6 +3,8 @@ import Konva from 'konva'
 import { computed, ref, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import BoardMinimap from './BoardMinimap.vue'
 import BoardTextInput from './BoardTextInput.vue'
+import BoardZoom from './BoardZoom.vue'
+import { boardPointAt } from './viewportGeometry'
 import BoardToolbar from './BoardToolbar.vue'
 import ShapeContextMenu from './ShapeContextMenu.vue'
 import { useBoardShapes } from './useBoardShapes'
@@ -14,9 +16,10 @@ import { useBoardViewport } from './useBoardViewport'
 import type { Point, ShapeKind } from './shapes'
 import type { BoardScene, BoardText, PencilStyle, TextStyle } from '../../shared/boardScene'
 
-const props = withDefaults(defineProps<{ initialShapes?: BoardScene; initialOffset?: Point }>(), {
+const props = withDefaults(defineProps<{ initialShapes?: BoardScene; initialOffset?: Point; initialZoom?: number }>(), {
   initialShapes: () => [],
   initialOffset: () => ({ x: 0, y: 0 }),
+  initialZoom: 1,
 })
 const pencilStyle = defineModel<PencilStyle>('pencilStyle', { default: () => defaultPencilStyle })
 const textStyle = defineModel<TextStyle>('textStyle', { default: () => defaultTextStyle })
@@ -24,17 +27,17 @@ const isText = ref(false)
 const textDraft = shallowRef<BoardText>()
 const textValue = ref('')
 const isPencil = ref(false)
-const emit = defineEmits<{ edit: [scene: BoardScene]; viewportMove: [offset: Point] }>()
+const emit = defineEmits<{ edit: [scene: BoardScene]; viewportMove: [offset: Point]; viewportZoom: [zoom: number] }>()
 const editor = useTemplateRef<HTMLDivElement>('editor')
 const toolbar = useTemplateRef<InstanceType<typeof BoardToolbar>>('toolbar')
 const host = useTemplateRef<HTMLDivElement>('host')
 const viewportSize = shallowRef({ width: 0, height: 0 })
 const {
-  offset, setOffset, isPanning, isDragging, attachViewport, leavePan, startDrag, moveDrag, stopDrag, scroll,
+  offset, setOffset, zoom, setZoom, isPanning, isDragging, attachViewport, leavePan, startDrag, moveDrag, stopDrag, scroll,
 } = useBoardViewport(props.initialOffset, (offset) => {
   closeShapeMenu()
   emit('viewportMove', offset)
-})
+}, { initial: props.initialZoom, onChange: value => emit('viewportZoom', value) })
 const {
   scene,
   selectedText,
@@ -61,7 +64,7 @@ const toolbarTextStyle = computed({
     }
   },
 })
-const pencil = useBoardPencil(pencilStyle, offset, addStroke)
+const pencil = useBoardPencil(pencilStyle, offset, zoom, addStroke)
 let stage: Konva.Stage | undefined
 let observer: ResizeObserver | undefined
 
@@ -121,9 +124,9 @@ function handleTextClick(event: MouseEvent) {
   const existing = scene.value.find(item => item.id === id)
   openTextEditor(existing?.kind === 'text' ? existing : createBoardText(
     crypto.randomUUID(),
-    { x: position.x - offset.value.x, y: position.y - offset.value.y },
+    boardPointAt(position, offset.value, zoom.value),
     textStyle.value,
-    viewportSize.value.width - position.x,
+    (viewportSize.value.width - position.x) / zoom.value,
   ))
 }
 
@@ -179,13 +182,27 @@ function cancelPointer(event: PointerEvent) {
   stopDrag(event)
 }
 
-function handleScroll(event: WheelEvent) {
+function handleScroll(event: WheelEvent, anchor?: Point) {
   if (pencil.drawing()) {
-    if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) event.preventDefault()
+    if (!event.metaKey && !event.altKey && !event.shiftKey) event.preventDefault()
     return
   }
 
-  scroll(event)
+  scroll(event, anchor)
+}
+
+const viewportCenter = computed(() => ({
+  x: viewportSize.value.width / 2,
+  y: viewportSize.value.height / 2,
+}))
+
+function zoomCentered(value: number) {
+  if (pencil.drawing()) return
+  setZoom(value, viewportCenter.value)
+}
+
+function navigateMinimap(point: Point) {
+  setOffset({ x: point.x * zoom.value, y: point.y * zoom.value })
 }
 
 function queueShape(kind: ShapeKind) {
@@ -277,7 +294,7 @@ onUnmounted(() => {
     <div
       ref="host"
       class="board-canvas"
-      :style="{ '--board-grid-x': offset.x + 'px', '--board-grid-y': offset.y + 'px' }"
+      :style="{ '--board-grid-x': offset.x + 'px', '--board-grid-y': offset.y + 'px', '--board-zoom': zoom }"
       :class="{ 'is-placing': isPlacingShape || isPencil, 'is-text': isText, 'is-panning': isPanning, 'is-dragging': isDragging }"
       role="region"
       aria-label="Board canvas"
@@ -297,6 +314,7 @@ onUnmounted(() => {
       v-model="textValue"
       :element="textDraft"
       :offset="offset"
+      :zoom="zoom"
       :format="textStyle"
       @finish="commitText"
       @cancel="cancelText"
@@ -304,9 +322,15 @@ onUnmounted(() => {
     <BoardMinimap
       v-if="viewportSize.width && viewportSize.height"
       :scene="scene"
-      :offset="offset"
-      :viewport-size="viewportSize"
-      @navigate="setOffset"
+      :offset="{ x: offset.x / zoom, y: offset.y / zoom }"
+      :viewport-size="{ width: viewportSize.width / zoom, height: viewportSize.height / zoom }"
+      @navigate="navigateMinimap"
+      @wheel="handleScroll($event, viewportCenter)"
+    />
+    <BoardZoom
+      :zoom="zoom"
+      @zoom-by="zoomCentered(zoom * $event)"
+      @reset="zoomCentered(1)"
     />
     <BoardToolbar
       ref="toolbar"
@@ -344,9 +368,11 @@ onUnmounted(() => {
 .board-canvas {
   inline-size: 100%;
   block-size: 100%;
+  --board-grid-step: calc(var(--size-grid-step) * var(--board-zoom));
+
   background:
     radial-gradient(circle, var(--color-canvas-grid) var(--size-grid-dot), transparent var(--size-grid-dot))
-    var(--board-grid-x) var(--board-grid-y) / var(--size-grid-step) var(--size-grid-step)
+    var(--board-grid-x) var(--board-grid-y) / var(--board-grid-step) var(--board-grid-step)
     var(--color-canvas);
   touch-action: none;
 

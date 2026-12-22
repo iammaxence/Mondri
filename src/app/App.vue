@@ -16,6 +16,12 @@ const revealWorkspaceId = ref<string>()
 const pencilStyle = ref(defaultPencilStyle)
 const textStyle = ref(defaultTextStyle)
 const boardOffsets = new Map<string, BoardOffset>()
+const boardZoomLevels = new Map<string, number>()
+
+function forgetViewport(id: string) {
+  boardOffsets.delete(id)
+  boardZoomLevels.delete(id)
+}
 const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string; deletion?: WorkspaceEntry }>()
 
 const dialogWorkspace = computed(() => catalog.value.find(item => item.id === dialog.value?.workspaceId))
@@ -40,9 +46,9 @@ async function confirmDelete() {
   if (!target || !await deleteEntry(target)) return
 
   if (target.kind === 'workspace') {
-    target.entry.boards.forEach(board => boardOffsets.delete(board.id))
+    target.entry.boards.forEach(board => forgetViewport(board.id))
   } else {
-    boardOffsets.delete(target.entry.id)
+    forgetViewport(target.entry.id)
   }
   dialog.value = undefined
 }
@@ -212,8 +218,10 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           v-model:text-style="textStyle"
           :initial-shapes="activeBoard.scene"
           :initial-offset="boardOffsets.get(activeBoard.id)"
+          :initial-zoom="boardZoomLevels.get(activeBoard.id)"
           @edit="editBoard"
           @viewport-move="boardOffsets.set(activeBoard.id, $event)"
+          @viewport-zoom="boardZoomLevels.set(activeBoard.id, $event)"
         />
         <p
           v-else

@@ -13,7 +13,7 @@ function setupPencil() {
   const host = document.createElement('div')
   const commit = vi.fn()
   const style = ref({ color: '#2047d6', strokeWidth: 3 })
-  const pencil = useBoardPencil(style, ref({ x: 30, y: -10 }), commit)
+  const pencil = useBoardPencil(style, ref({ x: 30, y: -10 }), ref(1), commit)
   pencil.attachPencil(layer)
   stubPointerCapture(host)
   host.addEventListener('pointerdown', pencil.begin)

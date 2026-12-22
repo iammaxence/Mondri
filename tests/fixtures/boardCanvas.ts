@@ -39,6 +39,8 @@ class Stage {
 
 class Layer {
   position() {}
+  scale() {}
+  on() {}
   add() {}
 }
 

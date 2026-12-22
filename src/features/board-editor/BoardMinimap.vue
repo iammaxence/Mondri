@@ -6,7 +6,7 @@ import type { MinimapProjection, Size } from './minimapGeometry'
 import type { BoardScene, Point, ShapeBounds } from '../../shared/boardScene'
 
 const props = defineProps<{ scene: BoardScene; offset: Point; viewportSize: Size }>()
-const emit = defineEmits<{ navigate: [offset: Point] }>()
+const emit = defineEmits<{ navigate: [offset: Point]; wheel: [event: WheelEvent] }>()
 const isOpen = ref(true)
 const panelId = useId()
 const surface = useTemplateRef<HTMLElement>('surface')
@@ -170,6 +170,7 @@ function navigateByKey(event: KeyboardEvent) {
         @pointercancel="cancel"
         @lostpointercapture="cancel"
         @keydown="navigateByKey"
+        @wheel="emit('wheel', $event)"
       >
         <div
           v-for="preview in previews"
