@@ -1,4 +1,4 @@
-export type ShapeKind = 'rectangle' | 'circle' | 'ellipse'
+export type ShapeKind = 'rectangle' | 'circle' | 'ellipse' | 'diamond'
 export type Point = Readonly<{ x: number; y: number }>
 export type ShapeBounds = Readonly<Point & { width: number; height: number }>
 export type BoardPlacement = Readonly<Point & { rotation?: number }>

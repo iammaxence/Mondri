@@ -38,6 +38,7 @@ test('should restore workspace context and isolated drawings when the server res
     const drawing = [
       { id: 'shape', kind: 'circle', x: 10, y: 20, width: 96, height: 96, rotation: 30 },
       { id: 'oval', kind: 'ellipse', x: 20, y: 9, width: 132, height: 70, rotation: 25 },
+      { id: 'decision', kind: 'diamond', x: -40, y: 19, width: 120, height: 70, rotation: 15 },
       { id: 'pencil', kind: 'stroke', x: -8, y: 60, strokeWidth: 37.5, rotation: -45, color: '#2047d6', points: [{ x: 0, y: 0 }, { x: 30, y: -20 }] },
     ]
     await api.request(`/workspaces/${a.id}`, 'PATCH', { brief: 'Workspace context' })

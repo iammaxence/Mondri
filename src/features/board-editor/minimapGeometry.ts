@@ -1,3 +1,4 @@
+import { diamondVertices } from './shapes'
 import type { BoardElement, BoardScene, Point, ShapeBounds } from '../../shared/boardScene'
 
 export type Size = Readonly<{ width: number; height: number }>
@@ -32,12 +33,14 @@ export function elementBounds(element: BoardElement): ShapeBounds {
     return { x: x + rx - halfWidth, y: y + ry - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight }
   }
 
-  const points = element.kind === 'stroke' ? element.points : [
-    { x: 0, y: 0 },
-    { x: element.width, y: 0 },
-    { x: 0, y: element.height },
-    { x: element.width, y: element.height },
-  ]
+  const points = element.kind === 'stroke' ? element.points
+    : element.kind === 'diamond' ? diamondVertices(element.width, element.height)
+    : [
+        { x: 0, y: 0 },
+        { x: element.width, y: 0 },
+        { x: 0, y: element.height },
+        { x: element.width, y: element.height },
+      ]
   const bounds = points.reduce((rect, point) => {
     const rx = point.x * cos - point.y * sin
     const ry = point.x * sin + point.y * cos

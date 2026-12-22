@@ -25,15 +25,20 @@ const viewport = computed(() => ({ x: -props.offset.x, y: -props.offset.y, ...pr
 const projection = computed(() => gesture.value?.projection ?? fitMinimap(bounds.value, viewport.value))
 const origin = computed(() => positionStyle(toMinimap({ x: 0, y: 0 }, projection.value)))
 const box = computed(() => boundsStyle(viewport.value))
-const previews = computed(() => props.scene.map(shape => ({
-  id: shape.id,
-  rounded: shape.kind === 'circle' || shape.kind === 'ellipse',
-  style: {
-    ...boundsStyle(shape.kind === 'ellipse' ? shape : elementBounds(shape)),
-    backgroundColor: shape.kind === 'stroke' ? shape.color : undefined,
-    transform: shape.kind === 'ellipse' && shape.rotation ? `rotate(${shape.rotation}deg)` : undefined,
-  },
-})))
+const previews = computed(() => props.scene.map(shape => {
+  const diamond = shape.kind === 'diamond'
+  const ellipse = shape.kind === 'ellipse'
+  return {
+    id: shape.id,
+    rounded: shape.kind === 'circle' || ellipse,
+    diamond,
+    style: {
+      ...boundsStyle(diamond || ellipse ? shape : elementBounds(shape)),
+      backgroundColor: shape.kind === 'stroke' ? shape.color : undefined,
+      transform: (diamond || ellipse) && shape.rotation ? `rotate(${shape.rotation}deg)` : undefined,
+    },
+  }
+}))
 
 function positionStyle({ x, y }: Point) {
   return { left: `${100 * x / minimapSize.width}%`, top: `${100 * y / minimapSize.height}%` }
@@ -180,7 +185,7 @@ function navigateByKey(event: KeyboardEvent) {
           v-for="preview in previews"
           :key="preview.id"
           class="minimap-shape"
-          :class="{ 'is-rounded': preview.rounded }"
+          :class="{ 'is-rounded': preview.rounded, 'is-diamond': preview.diamond }"
           :style="preview.style"
           aria-hidden="true"
         />
@@ -279,6 +284,11 @@ function navigateByKey(event: KeyboardEvent) {
 
   &.is-rounded {
     border-radius: 50%;
+  }
+
+  &.is-diamond {
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    transform-origin: top left;
   }
 }
 

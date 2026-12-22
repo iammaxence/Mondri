@@ -1,12 +1,14 @@
 import Konva from 'konva'
 import { minimumTextWidth, textFontFamily, textLineHeight } from './boardText'
 import type { BoardStroke, BoardText } from '../../shared/boardScene'
+import { diamondVertices } from './shapes'
 import type { BoardShape, ShapeBounds, ShapeKind } from './shapes'
 
 const shapeNodes = {
   rectangle: Konva.Rect,
   circle: Konva.Circle,
   ellipse: Konva.Ellipse,
+  diamond: Konva.Shape,
 } satisfies Record<ShapeKind, unknown>
 
 export function createShapeNode(shape: BoardShape): Konva.Shape {
@@ -20,8 +22,20 @@ export function createShapeNode(shape: BoardShape): Konva.Shape {
   }
   const Node = shapeNodes[shape.kind]
   const node = new Node(style)
+  if (shape.kind === 'diamond') node.sceneFunc(drawDiamond)
   applyShapeBounds(node, shape)
   return node
+}
+
+function drawDiamond(context: Konva.Context, node: Konva.Shape) {
+  const [top, right, bottom, left] = diamondVertices(node.width(), node.height())
+  context.beginPath()
+  context.moveTo(top.x, top.y)
+  context.lineTo(right.x, right.y)
+  context.lineTo(bottom.x, bottom.y)
+  context.lineTo(left.x, left.y)
+  context.closePath()
+  context.fillStrokeShape(node)
 }
 
 export function readShapeBounds(node: Konva.Shape): ShapeBounds {

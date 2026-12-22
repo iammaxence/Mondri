@@ -88,3 +88,18 @@ it('should use the true extents when an ellipse rotates around its center', () =
   // Then
   expect(bounds).toEqual({ x: 40, y: -10, width: 40, height: 100 })
 })
+
+
+it('should fit the actual diamond tips when a diamond rotates', () => {
+  // Given
+  const diamond: BoardShape = { id: 'diamond', kind: 'diamond', x: 0, y: 0, width: 100, height: 100, rotation: 45 }
+
+  // When
+  const bounds = elementBounds(diamond)
+
+  // Then
+  expect(bounds.x).toBeCloseTo(-35.355)
+  expect(bounds.y).toBeCloseTo(35.355)
+  expect(bounds.width).toBeCloseTo(70.711)
+  expect(bounds.height).toBeCloseTo(70.711)
+})

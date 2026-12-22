@@ -112,7 +112,7 @@ describe('BoardToolbar', () => {
 })
 
 describe('Shape picker', () => {
-  it('should show Rectangle, Circle, and Ellipse when the Shapes button is clicked', async () => {
+  it('should show Rectangle, Circle, Ellipse, and Diamond when the Shapes button is clicked', async () => {
     // Given
     const { toolbar, viewport, cleanup } = mountToolbar()
 
@@ -123,8 +123,8 @@ describe('Shape picker', () => {
 
       // Then
       const options = viewport.querySelectorAll('[aria-label="Choose a shape"] button')
-      expect([...options].map(option => option.querySelector('span')?.textContent)).toEqual(['Rectangle', 'Circle', 'Ellipse'])
-      expect([...options].map(option => option.getAttribute('aria-keyshortcuts'))).toEqual(['R', 'O', 'E'])
+      expect([...options].map(option => option.querySelector('span')?.textContent)).toEqual(['Rectangle', 'Circle', 'Ellipse', 'Diamond'])
+      expect([...options].map(option => option.getAttribute('aria-keyshortcuts'))).toEqual(['R', 'O', 'E', 'D'])
     } finally {
       cleanup()
     }
