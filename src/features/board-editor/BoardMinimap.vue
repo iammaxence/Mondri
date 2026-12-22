@@ -195,46 +195,49 @@ function navigateByKey(event: KeyboardEvent) {
 </template>
 
 <style scoped lang="scss">
+@use '../../app/styles/abstracts';
+@use '../../app/styles/components/liquid';
+
 .board-minimap {
   position: absolute;
-  inset: 12px 12px auto auto;
+  inset: var(--space-4) var(--space-4) auto auto;
   display: grid;
   justify-items: end;
-  gap: 4px;
-  max-inline-size: calc(100% - 24px);
+  gap: var(--space-2);
+  max-inline-size: calc(100% - 2 * var(--space-4));
+  z-index: var(--layer-canvas);
   pointer-events: none;
 }
 
 .minimap-panel,
 .minimap-toggle {
-  border: 1px solid var(--color-border);
-  border-radius: 9px;
-  background: var(--color-surface);
-  box-shadow: 0 3px 14px rgb(29 39 35 / 11%);
+  @include liquid.surface(var(--shadow-raised));
+
+  border-radius: var(--radius-lg);
   pointer-events: auto;
 }
 
 .minimap-panel {
-  inline-size: 182px;
+  inline-size: var(--size-minimap);
   max-inline-size: 100%;
 }
 
 .minimap-toggle {
   display: grid;
   place-items: center;
-  inline-size: 34px;
-  block-size: 34px;
+  inline-size: var(--size-control);
+  block-size: var(--size-control);
   padding: 0;
-  color: var(--color-ink);
+  color: var(--color-text-primary);
   cursor: pointer;
 
   &:hover {
-    background: var(--color-paper);
+    background: var(--color-hover);
   }
 
   &:focus-visible {
-    outline: 2px solid #426b55;
-    outline-offset: -2px;
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-width));
   }
 }
 
@@ -247,8 +250,8 @@ function navigateByKey(event: KeyboardEvent) {
   cursor: crosshair;
 
   &:focus-visible {
-    outline: 2px solid #426b55;
-    outline-offset: -2px;
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-width));
   }
 
   &.is-dragging,
@@ -266,7 +269,7 @@ function navigateByKey(event: KeyboardEvent) {
 .minimap-shape {
   min-inline-size: 1px;
   min-block-size: 1px;
-  background: #9db4a1;
+  background: var(--minimap-shape);
   pointer-events: none;
 
   &.is-circle {
@@ -279,14 +282,28 @@ function navigateByKey(event: KeyboardEvent) {
   block-size: 4px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: var(--color-ink);
+  background: var(--color-text-primary);
   pointer-events: none;
 }
 
 .minimap-viewport {
-  border-radius: 2px;
-  outline: 1px solid #426b55;
-  background: rgb(66 107 85 / 10%);
+  border-radius: var(--radius-xs);
+  outline: var(--border-width) solid var(--minimap-viewport);
+  background: var(--minimap-viewport-tint);
   cursor: grab;
+}
+
+@include abstracts.at-most(compact) {
+  .board-minimap {
+    --size-minimap: 8.25rem;
+    max-inline-size: calc(100% - var(--toolbar-min-inline) - 3 * var(--space-3));
+  }
+}
+
+@media (pointer: coarse) {
+  .minimap-toggle {
+    inline-size: var(--size-touch);
+    block-size: var(--size-touch);
+  }
 }
 </style>

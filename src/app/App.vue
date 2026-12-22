@@ -124,45 +124,56 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
 </script>
 
 <template>
-  <div class="app-shell">
+  <div
+    class="app-shell"
+    :class="{ 'has-sidebar': sidebarOpen && !loading }"
+  >
     <header class="app-header">
-      <button
-        v-if="!loading"
-        type="button"
-        aria-label="Toggle sidebar"
-        :aria-expanded="sidebarOpen"
-        @click="sidebarOpen = !sidebarOpen"
-      >
-        <PanelLeft
-          :size="18"
+      <div class="brand">
+        <span
+          class="brand-mark"
           aria-hidden="true"
         />
-      </button>
-      <h1>Mondri</h1>
-      <span
+        <h1>Mondri</h1>
+        <button
+          v-if="!loading"
+          class="sidebar-toggle"
+          type="button"
+          aria-label="Toggle sidebar"
+          :aria-expanded="sidebarOpen"
+          @click="sidebarOpen = !sidebarOpen"
+        >
+          <PanelLeft aria-hidden="true" />
+        </button>
+      </div>
+      <div
         v-if="activeWorkspace && activeBoard"
         class="current-board"
-      >{{ activeWorkspace.name }} / {{ activeBoard.name }}</span>
+        :title="activeWorkspace.name + ' / ' + activeBoard.name"
+      >
+        <span>{{ activeWorkspace.name }}</span><span class="board-separator">{{ ' / ' }}</span><strong>{{ activeBoard.name }}</strong>
+      </div>
       <div class="header-actions">
+        <span
+          class="header-pigments"
+          aria-hidden="true"
+        />
         <button
+          class="find-button"
           type="button"
+          aria-label="Find"
           :disabled="loading || switching"
           aria-keyshortcuts="Alt+Shift+K"
           title="Find · Alt+Shift+K"
           @click="openDialog('finder')"
         >
-          <Search
-            :size="16"
-            aria-hidden="true"
-          />
+          <Search aria-hidden="true" />
           Find
+          <kbd aria-hidden="true">Alt Shift K</kbd>
         </button>
       </div>
     </header>
-    <div
-      class="app-content"
-      :class="{ 'has-sidebar': sidebarOpen && !loading }"
-    >
+    <div class="app-content">
       <WorkspaceSidebar
         v-if="sidebarOpen && !loading"
         :workspaces="catalog"
@@ -238,75 +249,202 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
 </template>
 
 <style scoped lang="scss">
+@use './styles/abstracts';
+@use './styles/components/controls';
+@use './styles/components/liquid';
+
 .app-shell {
+  --sidebar-inline: clamp(var(--size-sidebar-min), var(--size-sidebar-ideal), var(--size-sidebar-max));
+
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   block-size: 100dvh;
-}
 
-.app-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-inline-size: 0;
-  padding: 8px 12px;
-  border-block-end: 1px solid var(--color-border);
-  background: var(--color-surface);
-
-  h1 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-    letter-spacing: -0.035em;
+  @include abstracts.at-most(compact) {
+    --sidebar-inline: min(45vw, var(--size-sidebar-min));
   }
 }
 
-button {
-  display: inline-flex;
+.app-header {
+  position: relative;
+  z-index: var(--layer-navigation);
+  display: flex;
+  align-items: center;
+  min-block-size: var(--size-header);
+  min-inline-size: 0;
+  border-block-end: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.brand {
+  display: flex;
   flex: none;
   align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface);
-  color: inherit;
-  font: inherit;
-  font-size: 0.8rem;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  min-block-size: var(--size-header);
+  padding-inline: var(--space-5);
 
-  &:enabled {
-    cursor: pointer;
+  h1 {
+    margin: 0;
+    font-size: var(--font-size-brand);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--tracking-brand);
+    line-height: var(--line-tight);
+    text-transform: lowercase;
+  }
+}
+
+.has-sidebar .brand {
+  inline-size: var(--sidebar-inline);
+  border-inline-end: var(--border-width) solid var(--color-border);
+}
+
+.brand-mark,
+.header-pigments {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+
+  &::before,
+  &::after {
+    display: block;
+    inline-size: var(--space-3);
+    block-size: var(--space-6);
+    border-radius: var(--radius-xs);
+    content: '';
+  }
+
+  &::before {
+    @include liquid.chip(var(--color-brand-blue), var(--pigment-cobalt-depth));
+  }
+
+  &::after {
+    @include liquid.chip(var(--color-brand-yellow), var(--pigment-yellow-depth));
+  }
+}
+
+.sidebar-toggle {
+  @include controls.control;
+
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--size-control-sm);
+  min-block-size: var(--size-control-sm);
+  margin-inline-start: auto;
+  padding: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+
+  &:hover {
+    background: var(--color-hover);
+    color: var(--color-primary-active);
+  }
+
+  svg {
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
   }
 }
 
 .current-board {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   min-inline-size: 0;
-  overflow: hidden;
-  color: #58635c;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.875rem;
+  padding-inline: var(--space-5) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-ui);
+  letter-spacing: var(--tracking-title);
+  white-space: pre;
+
+  &::before {
+    @include liquid.chip(var(--color-brand-blue), var(--pigment-cobalt-depth));
+
+    flex: none;
+    inline-size: var(--space-3);
+    block-size: var(--space-7);
+    margin-inline-end: var(--space-2);
+    border-radius: var(--radius-round);
+    transform: skewX(-18deg);
+    content: '';
+  }
+
+  span:not(.board-separator), strong {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  strong {
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
 }
 
 .header-actions {
   display: flex;
-  gap: 6px;
+  flex: none;
+  align-items: center;
+  gap: var(--space-5);
   margin-inline-start: auto;
+  padding-inline: var(--space-3) var(--space-5);
+}
+
+.header-pigments {
+  gap: var(--space-3);
+  margin-inline-end: var(--space-2);
+  transform: skewX(-18deg);
+
+  &::before,
+  &::after {
+    block-size: var(--space-7);
+    border-radius: var(--radius-round);
+  }
+
+  &::before {
+    @include liquid.chip(var(--color-brand-red), var(--pigment-red-depth));
+  }
+}
+
+.find-button {
+  @include controls.button;
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: clamp(8rem, 16vw, 14rem);
+  box-shadow: var(--shadow-subtle);
+  text-align: start;
+
+  svg {
+    flex: none;
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+  }
+
+  kbd {
+    margin-inline-start: auto;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-caption);
+  }
 }
 
 .app-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-block-size: 0;
+}
 
-  &.has-sidebar {
-    grid-template-columns: min(14rem, 42vw) minmax(0, 1fr);
-  }
+.has-sidebar .app-content {
+  grid-template-columns: var(--sidebar-inline) minmax(0, 1fr);
 }
 
 .app-board {
   min-inline-size: 0;
   overflow: hidden;
+  background: var(--color-canvas);
 }
 
 .empty-board {
@@ -314,19 +452,74 @@ button {
   place-items: center;
   block-size: 100%;
   margin: 0;
-  padding: 16px;
+  padding: var(--space-5);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-ui);
   text-align: center;
 }
 
 .notice {
   position: fixed;
-  inset: auto 16px 16px auto;
-  z-index: 5;
-  max-inline-size: min(26rem, calc(100vw - 32px));
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
-  color: #a32e2e;
+  inset: auto var(--space-5) var(--space-5) auto;
+  z-index: var(--layer-notice);
+  max-inline-size: min(var(--size-dialog), calc(100vw - 2 * var(--space-5)));
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-danger-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-danger-surface);
+  color: var(--color-danger);
+  box-shadow: var(--shadow-floating);
+
+  button {
+    @include controls.button;
+    margin-inline-start: var(--space-3);
+  }
+}
+
+@include abstracts.at-most(tablet) {
+  .header-pigments {
+    display: none;
+  }
+}
+
+@include abstracts.at-most(compact) {
+  .brand, .header-actions {
+    padding-inline: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .brand h1 {
+    font-size: var(--font-size-heading);
+  }
+
+  .current-board {
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+    font-size: var(--font-size-label);
+
+    &::before, span {
+      display: none;
+    }
+  }
+
+  .find-button {
+    inline-size: auto;
+    min-inline-size: var(--size-target-min);
+    padding-inline: var(--space-3);
+
+    kbd {
+      display: none;
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  .sidebar-toggle, .find-button {
+    min-block-size: var(--size-touch);
+  }
+
+  .sidebar-toggle {
+    min-inline-size: var(--size-touch);
+  }
 }
 </style>

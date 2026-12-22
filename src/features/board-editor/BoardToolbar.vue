@@ -367,75 +367,86 @@ onUnmounted(() => {
 </template>
 
 <style scoped lang="scss">
+@use '../../app/styles/abstracts';
+@use '../../app/styles/components/controls';
+@use '../../app/styles/components/liquid';
+
 .board-toolbar {
+  @include liquid.surface;
+
   position: absolute;
-  z-index: 1;
-  inset: 0 auto auto 12px;
+  z-index: var(--layer-tools);
+  inset: 0 auto auto var(--space-4);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   max-inline-size: 100%;
   max-block-size: 100%;
-  padding: 5px;
+  padding: var(--space-2);
   overflow: auto;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: 0 3px 14px rgb(29 39 35 / 11%);
+  border-radius: var(--toolbar-radius);
+  color: var(--color-text-primary);
 
   &[data-orientation='horizontal'] {
     flex-direction: row;
 
     .toolbar-tools {
       flex-direction: row;
-      padding: 0 4px;
+      padding: 0 var(--space-2);
       border-block: 0;
-      border-inline: 1px solid var(--color-border);
+      border-inline: var(--border-width) solid var(--color-border);
     }
   }
 
   button {
+    @include abstracts.focus-ring(-2px);
+
     display: grid;
     flex: none;
     place-items: center;
-    inline-size: 36px;
-    block-size: 36px;
+    inline-size: var(--toolbar-button-size);
+    block-size: var(--toolbar-button-size);
     padding: 0;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--toolbar-tool-radius);
     background: transparent;
     color: inherit;
+    transition: background-color var(--duration-fast) var(--easing-standard), color var(--duration-fast) var(--easing-standard);
 
-    &:enabled {
-      cursor: pointer;
+    svg {
+      inline-size: var(--size-icon-tool);
+      block-size: var(--size-icon-tool);
+      stroke-width: 1.8;
     }
 
     &:enabled:hover,
-    &[aria-expanded='true'],
-    &[aria-pressed='true'] {
-      background: var(--color-paper);
+    &[aria-expanded='true'] {
+      background-color: var(--color-hover);
+    }
+
+    &:enabled:active {
+      background-color: var(--color-pressed);
     }
 
     &[aria-pressed='true'] {
-      background: #e0eadb;
-      color: #35523d;
+      @include liquid.active;
+
+      &:focus-visible {
+        outline-color: var(--color-on-primary);
+      }
     }
 
     &:disabled {
-      color: #58635c;
-    }
-
-    &:focus-visible {
-      outline: 2px solid currentColor;
-      outline-offset: -2px;
+      color: var(--color-text-disabled);
     }
   }
 
   .toolbar-grip {
     touch-action: none;
+
     &:enabled {
+      color: var(--color-text-muted);
       cursor: grab;
     }
 
@@ -446,44 +457,40 @@ onUnmounted(() => {
 }
 
 .shape-picker {
+  @include liquid.surface(var(--shadow-raised));
+
   position: absolute;
-  z-index: 2;
+  z-index: var(--layer-popover);
   display: grid;
-  gap: 2px;
-  inline-size: 154px;
+  gap: var(--space-1);
+  inline-size: var(--size-menu);
   max-inline-size: 100%;
   max-block-size: 100%;
   overflow: auto;
-  padding: 5px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: 0 3px 14px rgb(29 39 35 / 11%);
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-primary);
 
   kbd {
     margin-inline-start: auto;
-    color: #58635c;
-    font: inherit;
-    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-caption);
   }
 
   button {
+    @include controls.control;
+
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-block-size: 36px;
-    padding: 6px 8px;
-    border: 0;
-    border-radius: 6px;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
+    font-size: var(--font-size-label);
 
     &:hover,
     &:focus-visible {
-      background: var(--color-paper);
+      background: var(--color-selection);
+      color: var(--color-selection-ink);
     }
   }
 }
@@ -492,55 +499,67 @@ onUnmounted(() => {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 2px;
-  padding: 4px 0;
-  border-block: 1px solid var(--color-border);
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-block: var(--border-width) solid var(--color-border);
 }
+
 .pencil-settings {
-  inline-size: 198px;
-  padding: 10px;
+  inline-size: var(--size-pencil-menu);
+  padding: var(--space-3);
 }
 
 .pencil-width {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 5px;
-  font-size: 0.875rem;
+  gap: var(--space-2);
+  font-size: var(--font-size-body);
+
+  output {
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
 
   input {
     grid-column: 1 / -1;
     inline-size: 100%;
     margin: 0;
-    accent-color: #426b55;
+    accent-color: var(--color-primary);
   }
 }
 
 .pencil-preview {
   display: grid;
   place-items: center;
-  min-block-size: 34px;
+  min-block-size: var(--size-control);
 
   span {
     inline-size: 65%;
-    border-radius: 999px;
+    border-radius: var(--radius-round);
   }
 }
 
 .pencil-colors {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: var(--space-2);
 
   button {
-    inline-size: 22px;
-    block-size: 22px;
+    inline-size: var(--size-target-min);
+    min-block-size: var(--size-target-min);
     padding: 0;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
 
     &[aria-pressed='true'] {
-      outline: 2px solid currentColor;
-      outline-offset: 1px;
+      outline: var(--focus-width) solid var(--color-focus);
+      outline-offset: var(--border-width);
     }
+  }
+}
+
+@media (pointer: coarse) {
+  .board-toolbar {
+    --toolbar-button-size: var(--size-touch);
   }
 }
 </style>

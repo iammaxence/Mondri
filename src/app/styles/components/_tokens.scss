@@ -1,0 +1,24 @@
+@mixin component-tokens {
+  --button-text: var(--color-text-secondary);
+  --button-surface: var(--color-surface-raised);
+  --button-border: var(--color-border-control);
+  --button-radius: var(--radius-md);
+  --input-surface: var(--color-surface-raised);
+  --input-border: var(--color-border-control);
+  --input-radius: var(--radius-md);
+  --sidebar-surface: var(--color-surface);
+  --sidebar-row-hover: var(--color-hover);
+  --sidebar-row-selection: var(--color-selection);
+  --sidebar-line: var(--color-border);
+  --toolbar-button-size: var(--size-control);
+  --toolbar-tool-radius: var(--radius-lg);
+  --toolbar-radius: var(--radius-xl);
+  --toolbar-min-inline: calc(var(--toolbar-button-size) + 2 * var(--space-2) + 2 * var(--border-width));
+  --dialog-radius: var(--radius-xl);
+  --minimap-shape: var(--color-border-hover);
+  --minimap-viewport: var(--color-selection-outline);
+  --minimap-viewport-tint: color-mix(in srgb, var(--color-selection-outline) 9%, transparent);
+  --workspace-pigment-blue: var(--color-brand-blue);
+  --workspace-pigment-red: var(--color-brand-red);
+  --workspace-pigment-yellow: var(--color-brand-yellow);
+}

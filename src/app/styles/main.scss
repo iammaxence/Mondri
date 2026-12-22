@@ -1,22 +1,25 @@
+@use 'tokens';
+@use 'themes';
+@use 'components/tokens' as components;
+@use 'base/global';
+
 :root {
-  --color-paper: #f7f5ee;
-  --color-ink: #1d2723;
-  --color-surface: #fffdf8;
-  --color-border: #dedbd1;
-
-  box-sizing: border-box;
-  background-color: var(--color-paper);
-  color: var(--color-ink);
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  @include tokens.primitives;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: inherit;
+:root,
+[data-theme] {
+  @include components.component-tokens;
 }
 
-body {
-  margin: 0;
+:root,
+[data-theme='light'] {
+  @include themes.light-theme;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-standard: 0ms;
+  }
 }

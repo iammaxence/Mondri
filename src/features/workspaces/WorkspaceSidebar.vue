@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, Plus, Trash2 } from '@lucide/vue'
+import { ChevronRight, FileText, Folder, Info, Plus, RectangleHorizontal, Trash2 } from '@lucide/vue'
 import { nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { BoardSummary, WorkspaceEntry, Workspace } from './workspaceTypes'
 
@@ -121,6 +121,11 @@ function toggleWorkspace(id: string) {
     class="workspace-sidebar"
     @pointerdown.capture="cancelRowClick"
   >
+    <div
+      v-if="workspaceId"
+      class="workspace-pigment"
+      aria-hidden="true"
+    />
     <h2>Workspaces</h2>
     <nav
       aria-label="Workspaces"
@@ -170,6 +175,10 @@ function toggleWorkspace(id: string) {
             >
               <ChevronRight
                 :size="15"
+                aria-hidden="true"
+              />
+              <Folder
+                class="workspace-icon"
                 aria-hidden="true"
               />
               <span>{{ workspace.name }}</span>
@@ -227,7 +236,7 @@ function toggleWorkspace(id: string) {
                 </form>
                 <button
                   v-else
-                  class="entry-name"
+                  class="entry-name board-row"
                   type="button"
                   :aria-current="board.id === boardId ? 'page' : undefined"
                   title="Double-click to rename"
@@ -236,7 +245,8 @@ function toggleWorkspace(id: string) {
                   @dblclick.prevent="startRename({ kind: 'board', entry: board })"
                   @keydown.f2.prevent="startRename({ kind: 'board', entry: board })"
                 >
-                  {{ board.name }}
+                  <RectangleHorizontal aria-hidden="true" />
+                  <span>{{ board.name }}</span>
                 </button>
                 <button
                   class="delete-action"
@@ -289,12 +299,14 @@ function toggleWorkspace(id: string) {
         type="button"
         @click="emit('brief')"
       >
+        <FileText aria-hidden="true" />
         Workspace brief
       </button>
       <button
         type="button"
         @click="emit('instructions')"
       >
+        <Info aria-hidden="true" />
         Board instructions
       </button>
     </div>
@@ -302,53 +314,70 @@ function toggleWorkspace(id: string) {
 </template>
 
 <style scoped lang="scss">
+@use '../../app/styles/abstracts';
+@use '../../app/styles/components/controls';
+@use '../../app/styles/components/liquid';
+
 .workspace-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-4);
   min-block-size: 0;
-  padding: 14px;
+  padding: var(--space-4) var(--space-5) var(--space-7);
   overflow: auto;
-  border-inline-end: 1px solid var(--color-border);
-  background: var(--color-surface);
-  font-size: 0.875rem;
+  border-inline-end: var(--border-width) solid var(--sidebar-line);
+  background: var(--sidebar-surface);
+  font-size: var(--font-size-body);
+}
+
+.workspace-pigment {
+  @include liquid.workspace-pigment;
+
+  flex: none;
+  block-size: clamp(var(--space-10), 6vw, 4.875rem);
+  margin-block-end: var(--space-2);
 }
 
 h2 {
-  margin: 0 0 2px;
-  font-size: 0.8rem;
-  font-weight: 650;
+  margin: 0;
+  padding-inline: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-title);
+  line-height: var(--line-tight);
 }
 
 .workspace-list,
 .board-list {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.workspace-list > li + li {
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: var(--border-width) solid var(--sidebar-line);
+}
+
 button {
+  @include controls.control;
+
   inline-size: 100%;
   min-inline-size: 0;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 6px;
+  padding: var(--space-2);
   background: transparent;
-  color: inherit;
-  font: inherit;
   text-align: start;
   overflow-wrap: anywhere;
-  cursor: pointer;
 
-  &:hover {
-    background: var(--color-paper);
-  }
-
-  &[aria-current] {
-    color: #35523d;
-    font-weight: 600;
+  svg {
+    flex: none;
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+    stroke-width: 1.8;
   }
 }
 
@@ -356,20 +385,19 @@ button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 2px;
-  border-radius: 6px;
+  gap: var(--space-1);
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-fast) var(--easing-standard);
 
   &:hover,
   &:focus-within {
-    background: var(--color-paper);
+    background: var(--sidebar-row-hover);
   }
 
   &.is-current-board {
-    background: #e0eadb;
-  }
-
-  > button:hover {
-    background: transparent;
+    background: var(--sidebar-row-selection);
+    color: var(--color-selection-ink);
+    font-weight: var(--font-weight-semibold);
   }
 
   &:hover .delete-action,
@@ -384,31 +412,26 @@ button {
 
   span {
     display: block;
-    padding-inline: 8px;
-    color: #a32e2e;
-    font-size: 0.75rem;
+    padding-inline: var(--space-3);
+    color: var(--color-danger);
+    font-size: var(--font-size-caption);
   }
 }
 
 .name-input {
-  inline-size: 100%;
-  min-inline-size: 0;
-  padding: 6px 7px;
-  border: 1px solid #426b55;
-  border-radius: 6px;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
+  @include controls.input;
+
+  padding-inline: var(--space-3);
 }
 
 .delete-action {
   display: grid;
   place-items: center;
-  inline-size: 26px;
-  block-size: 26px;
+  inline-size: var(--size-target-min);
+  min-block-size: var(--size-target-min);
+  margin-inline-end: var(--space-2);
   padding: 0;
-  color: #a32e2e;
-
+  color: var(--color-danger);
   opacity: 0;
   pointer-events: none;
 
@@ -418,55 +441,145 @@ button {
   }
 
   &:hover {
-    color: #812424;
+    color: var(--color-danger-hover);
   }
 }
 
 .workspace-row,
-.add-action {
+.board-row,
+.add-action,
+.context-actions button {
   display: flex;
   align-items: center;
-  gap: 6px;
-
-  svg {
-    flex: none;
-  }
+  gap: var(--space-3);
 }
 
 .workspace-row {
-  font-weight: 550;
+  font-weight: var(--font-weight-semibold);
 
-  &[aria-expanded='true'] svg {
+  > svg:first-child {
+    color: var(--color-text-secondary);
+    transition: transform var(--duration-fast) var(--easing-standard);
+  }
+
+  &[aria-expanded='true'] > svg:first-child {
     transform: rotate(90deg);
   }
 
   &.is-current {
-    color: #35523d;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
+
+    &::after {
+      @include liquid.active;
+
+      flex: none;
+      inline-size: var(--space-2);
+      block-size: var(--space-4);
+      margin-inline-start: auto;
+      border-radius: var(--radius-round);
+      content: '';
+    }
   }
 }
 
 .workspace-boards {
   display: grid;
-  gap: 2px;
-  margin: 2px 0 4px 15px;
-  padding-inline-start: 7px;
-  border-inline-start: 1px solid var(--color-border);
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
+  padding-inline-start: var(--space-6);
 }
 
-.add-action {
-  color: #35523d;
+.board-row {
+  position: relative;
+  padding-inline-start: var(--space-7);
+  color: inherit;
+
+  &[aria-current]::before {
+    @include liquid.active;
+
+    position: absolute;
+    inset-inline-start: var(--space-3);
+    inline-size: var(--space-3);
+    block-size: var(--space-3);
+    border-radius: var(--radius-round);
+    content: '';
+  }
+}
+
+.add-action,
+.context-actions button {
+  color: var(--color-text-secondary);
+
+  &:hover {
+    background-color: var(--sidebar-row-hover);
+    color: var(--color-primary-active);
+  }
+}
+
+.workspace-boards .add-action {
+  padding-inline-start: var(--space-7);
 }
 
 .add-workspace {
-  border: 1px solid var(--color-border);
+  min-block-size: var(--size-control);
+  padding-inline: var(--space-3);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-surface);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+
+  &:hover {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent-surface);
+    color: var(--color-text-primary);
+  }
 }
 
 .context-actions {
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
   margin-block-start: auto;
-  padding-block-start: 8px;
-  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--space-3);
+  border-block-start: var(--border-width) solid var(--sidebar-line);
+}
+
+@include abstracts.at-most(compact) {
+  .workspace-sidebar {
+    gap: var(--space-3);
+    padding: var(--space-3);
+    font-size: var(--font-size-label);
+  }
+
+  .workspace-boards {
+    padding-inline-start: var(--space-2);
+  }
+
+  .workspace-icon {
+    display: none;
+  }
+
+  .board-row,
+  .workspace-boards .add-action {
+    padding-inline-start: var(--space-3);
+  }
+
+  .board-row[aria-current]::before {
+    display: none;
+  }
+
+  .delete-action {
+    margin-inline-end: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .entry-name, .add-action, .context-actions button {
+    min-block-size: var(--size-touch);
+  }
+
+  .delete-action {
+    min-block-size: var(--size-control);
+    inline-size: var(--size-control-sm);
+  }
 }
 </style>

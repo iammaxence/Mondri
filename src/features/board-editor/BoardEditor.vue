@@ -152,7 +152,8 @@ onMounted(() => {
 
   viewportSize.value = { width: container.clientWidth, height: container.clientHeight }
   const canvas = new Konva.Stage({ container, ...viewportSize.value })
-  const content = attachShapes(canvas)
+  const selectionColor = getComputedStyle(container).getPropertyValue('--color-selection-outline').trim()
+  const content = attachShapes(canvas, selectionColor || undefined)
   attachViewport(content)
   pencil.attachPencil(content)
   stage = canvas
@@ -183,6 +184,7 @@ onUnmounted(() => {
     <div
       ref="host"
       class="board-canvas"
+      :style="{ '--board-grid-x': offset.x + 'px', '--board-grid-y': offset.y + 'px' }"
       :class="{ 'is-placing': isPlacingShape || isPencil, 'is-panning': isPanning, 'is-dragging': isDragging }"
       role="region"
       aria-label="Board canvas"
@@ -233,6 +235,10 @@ onUnmounted(() => {
 .board-canvas {
   inline-size: 100%;
   block-size: 100%;
+  background:
+    radial-gradient(circle, var(--color-canvas-grid) var(--size-grid-dot), transparent var(--size-grid-dot))
+    var(--board-grid-x) var(--board-grid-y) / var(--size-grid-step) var(--size-grid-step)
+    var(--color-canvas);
   touch-action: none;
 
   &.is-placing {

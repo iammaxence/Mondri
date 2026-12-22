@@ -72,35 +72,34 @@ onUnmounted(() => document.removeEventListener('pointerdown', dismissOutside))
 </template>
 
 <style scoped lang="scss">
+@use '../../app/styles/components/controls';
+@use '../../app/styles/components/liquid';
+
 .shape-context-menu {
+  @include liquid.surface(var(--shadow-raised));
+
   position: absolute;
-  z-index: 3;
-  inline-size: 154px;
+  z-index: var(--layer-menu);
+  inline-size: var(--size-menu);
   max-inline-size: 100%;
-  padding: 5px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: 0 3px 14px rgb(29 39 35 / 11%);
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
 
   button {
+    @include controls.control;
+
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     inline-size: 100%;
-    min-block-size: 36px;
-    padding: 6px 8px;
-    border: 0;
-    border-radius: 6px;
+    padding: var(--space-2) var(--space-3);
     background: transparent;
-    color: #a32e2e;
-    font: inherit;
-    cursor: pointer;
+    color: var(--color-danger);
+    font-size: var(--font-size-label);
 
     &:hover,
     &:focus-visible {
-      background: var(--color-paper);
+      background: var(--color-danger-surface);
     }
   }
 }

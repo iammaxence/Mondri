@@ -68,7 +68,7 @@ export function useBoardShapes(
     onEdit(shapes.value)
   }
 
-  function attachShapes(canvas: Konva.Stage) {
+  function attachShapes(canvas: Konva.Stage, selectionColor?: string) {
     const layer = new Konva.Layer()
     canvas.add(layer)
 
@@ -84,8 +84,8 @@ export function useBoardShapes(
           flipEnabled: false,
           ignoreStroke: true,
           shiftBehavior: 'none',
-          borderStroke: '#426b55',
-          anchorStroke: '#426b55',
+          borderStroke: selectionColor,
+          anchorStroke: selectionColor,
         })
         layer.add(transformer)
       }

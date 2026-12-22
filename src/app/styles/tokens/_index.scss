@@ -1,0 +1,13 @@
+@use 'sass:meta';
+@use 'colors';
+@use 'scales';
+
+@mixin primitives {
+  @each $name, $value in colors.$colors {
+    --primitive-color-#{$name}: #{$value};
+  }
+
+  @each $name, $value in scales.$scales {
+    --#{$name}: #{meta.inspect($value)};
+  }
+}

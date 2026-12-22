@@ -1,0 +1,35 @@
+@use '../abstracts';
+
+html {
+  box-sizing: border-box;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 100%;
+  line-height: var(--line-normal);
+}
+
+*, *::before, *::after {
+  box-sizing: inherit;
+}
+
+body {
+  margin: 0;
+}
+
+:where(button, input, textarea, select, kbd) {
+  font: inherit;
+}
+
+:where(button, [tabindex], input, textarea, select) {
+  @include abstracts.focus-ring;
+}
+
+button:enabled {
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--color-selection-strong);
+  color: var(--color-selection-ink);
+}

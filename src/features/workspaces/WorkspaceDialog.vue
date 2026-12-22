@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Search } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import { findEntries } from './finder'
 import type { FinderResult } from './finder'
@@ -84,6 +85,7 @@ onBeforeUnmount(() => dialog.value?.close())
   <dialog
     ref="dialog"
     class="workspace-dialog"
+    :class="{ 'is-finder': mode === 'finder' }"
     :aria-labelledby="id"
     :aria-describedby="deletion ? id + '-description' : undefined"
     @cancel.prevent="close"
@@ -121,19 +123,22 @@ onBeforeUnmount(() => dialog.value?.close())
       </div>
     </template>
     <div v-else-if="mode === 'finder'">
-      <input
-        ref="field"
-        v-model="text"
-        type="search"
-        role="combobox"
-        aria-label="Search workspaces and boards"
-        aria-autocomplete="list"
-        aria-expanded="true"
-        :aria-controls="id + '-results'"
-        :aria-activedescendant="results.length ? resultId(highlighted) : undefined"
-        placeholder="Search workspaces and boards"
-        @keydown="searchKey"
-      >
+      <div class="finder-input">
+        <Search aria-hidden="true" />
+        <input
+          ref="field"
+          v-model="text"
+          type="search"
+          role="combobox"
+          aria-label="Search workspaces and boards"
+          aria-autocomplete="list"
+          aria-expanded="true"
+          :aria-controls="id + '-results'"
+          :aria-activedescendant="results.length ? resultId(highlighted) : undefined"
+          placeholder="Search workspaces and boards"
+          @keydown="searchKey"
+        >
+      </div>
       <div
         :id="id + '-results'"
         class="finder-results"
@@ -210,93 +215,169 @@ onBeforeUnmount(() => dialog.value?.close())
 </template>
 
 <style scoped lang="scss">
+@use '../../app/styles/abstracts';
+@use '../../app/styles/components/controls';
+@use '../../app/styles/components/liquid';
+
 .workspace-dialog {
-  inline-size: min(29rem, calc(100vw - 32px));
-  padding: 20px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: 0 16px 55px rgb(29 39 35 / 21%);
+  @include liquid.surface(var(--shadow-overlay));
+
+  inline-size: min(var(--size-dialog), calc(100vw - 2 * var(--space-5)));
+  max-block-size: calc(100dvh - 2 * var(--space-5));
+  padding: var(--space-6);
+  border-radius: var(--dialog-radius);
+  color: var(--color-text-primary);
 
   &::backdrop {
-    background: rgb(29 39 35 / 28%);
+    background: var(--glass-overlay);
+  }
+
+  &.is-finder {
+    inset: clamp(var(--space-7), 12dvh, 8rem) 0 auto;
+    inline-size: min(var(--size-finder), calc(100vw - 2 * var(--space-5)));
+    margin: 0 auto;
+    background-image: radial-gradient(ellipse at 98% 0%, var(--color-selection), transparent 58%);
   }
 }
 
 h2 {
-  margin: 0 0 12px;
-  font-size: 1.15rem;
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-title);
+  line-height: var(--line-tight);
+}
+
+p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
 }
 
 label {
   display: block;
-  margin-block-end: 6px;
-  font-size: 0.875rem;
-}
-
-input, textarea, button {
-  padding: 8px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface);
-  color: inherit;
-  font: inherit;
+  margin-block-end: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
 }
 
 input, textarea {
-  inline-size: 100%;
+  @include controls.input;
+
+  font-size: var(--font-size-body);
 }
 
 textarea {
   resize: vertical;
 }
 
-button:enabled {
-  cursor: pointer;
+button {
+  @include controls.button;
 }
 
 .actions {
   display: flex;
   justify-content: end;
-  gap: 8px;
-  margin-block-start: 14px;
+  gap: var(--space-3);
+  margin-block-start: var(--space-5);
 }
 
 .primary {
-  background: #35523d;
-  color: white;
+  border-color: var(--color-primary-active);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+
+  &:enabled:hover,
+  &:enabled:active {
+    background: var(--color-primary-hover);
+    color: var(--color-on-primary);
+  }
+
+  &:disabled {
+    border-color: var(--color-border);
+    background: var(--color-hover);
+    color: var(--color-text-muted);
+  }
 }
 
 .danger {
-  background: #a32e2e;
-  color: white;
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+
+  &:enabled:hover,
+  &:enabled:active {
+    background: var(--color-danger-hover);
+    color: var(--color-on-danger);
+  }
+}
+
+.finder-input {
+  position: relative;
+
+  svg {
+    position: absolute;
+    inset: 50% auto auto var(--space-4);
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+    color: var(--color-text-muted);
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  input {
+    min-block-size: var(--size-touch);
+    padding-inline-start: var(--space-9);
+  }
 }
 
 .finder-results {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   max-block-size: min(45dvh, 23rem);
-  margin-block-start: 7px;
+  margin-block-start: var(--space-3);
   overflow: auto;
+
+  + p {
+    padding: var(--space-3) var(--space-4);
+  }
 
   button {
     display: grid;
-    text-align: start;
+    padding: var(--space-3) var(--space-4);
     border-color: transparent;
+    background: transparent;
+    text-align: start;
     overflow-wrap: anywhere;
 
     &[aria-selected='true'] {
-      background: #e0eadb;
+      border-color: var(--color-selection-border);
+      background: var(--color-selection);
+      color: var(--color-selection-ink);
     }
   }
 
+  strong {
+    color: var(--color-text-primary);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-semibold);
+  }
+
   span {
-    font-size: 0.8rem;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-caption);
   }
 }
 
 .dialog-error {
-  color: #a32e2e;
+  margin-block-start: var(--space-3);
+  color: var(--color-danger);
+}
+
+@include abstracts.at-most(compact) {
+  .workspace-dialog {
+    padding: var(--space-5);
+  }
 }
 </style>

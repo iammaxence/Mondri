@@ -1,0 +1,19 @@
+@use 'sass:map';
+
+$breakpoints: (
+  compact: 40rem,
+  tablet: 56rem,
+);
+
+@mixin at-most($size) {
+  @media (max-width: map.get($breakpoints, $size)) {
+    @content;
+  }
+}
+
+@mixin focus-ring($offset: 2px) {
+  &:focus-visible {
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: $offset;
+  }
+}
