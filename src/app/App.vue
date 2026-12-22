@@ -1,19 +1,47 @@
 <script setup lang="ts">
 import { PanelLeft, Search } from '@lucide/vue'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { BoardEditor, defaultPencilStyle } from '../features/board-editor'
 import type { BoardOffset } from '../features/board-editor'
 import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces } from '../features/workspaces'
-import type { DialogMode, FinderResult } from '../features/workspaces'
+import type { DeleteTarget, DialogMode, FinderResult } from '../features/workspaces'
 
 const {
   catalog, activeWorkspace, activeBoard, loading, switching, error, saveError,
-  initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, editBoard, flush,
+  initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, deleteEntry, editBoard, flush,
 } = useWorkspaces()
 const sidebarOpen = ref(true)
+const revealWorkspaceId = ref<string>()
 const pencilStyle = ref(defaultPencilStyle)
 const boardOffsets = new Map<string, BoardOffset>()
-const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string }>()
+const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string; deletion?: DeleteTarget }>()
+
+const deletion = computed(() => {
+  const target = dialog.value?.deletion
+  if (target?.kind !== 'workspace') return target
+
+  const workspace = catalog.value.find(item => item.id === target.entry.id)
+  return workspace ? { kind: 'workspace' as const, entry: workspace } : target
+})
+
+function requestDelete(target: DeleteTarget) {
+  if (dialog.value || loading.value || switching.value) return
+
+  error.value = ''
+  dialog.value = { mode: 'delete', text: '', deletion: target }
+}
+
+async function confirmDelete() {
+  const target = deletion.value
+  if (!target || !await deleteEntry(target)) return
+
+  if (target.kind === 'workspace') {
+    target.entry.boards.forEach(board => boardOffsets.delete(board.id))
+  } else {
+    boardOffsets.delete(target.entry.id)
+  }
+  dialog.value = undefined
+}
 
 function openDialog(mode: DialogMode, workspaceId?: string) {
   if (dialog.value || loading.value || switching.value) return
@@ -33,6 +61,14 @@ async function submitDialog(text: string) {
 }
 
 async function openResult(result: FinderResult) {
+  if (result.kind === 'workspace' && !result.entry.boards.length) {
+    sidebarOpen.value = true
+    revealWorkspaceId.value = result.entry.id
+    dialog.value = undefined
+    await nextTick()
+    revealWorkspaceId.value = undefined
+    return
+  }
   const success = result.kind === 'workspace' ? await openWorkspace(result.entry) : await openBoard(result.entry)
   if (success) dialog.value = undefined
 }
@@ -44,7 +80,7 @@ function adjacent<T extends { id: string }>(entries: readonly T[], activeId: str
 }
 
 function cycleWorkspace(direction: number) {
-  const workspace = adjacent(catalog.value, activeWorkspace.value?.id, direction)
+  const workspace = adjacent(catalog.value.filter(item => item.boards.length), activeWorkspace.value?.id, direction)
   if (workspace) void openWorkspace(workspace)
 }
 
@@ -133,11 +169,13 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
         :workspaces="catalog"
         :workspace-id="activeWorkspace?.id"
         :board-id="activeBoard?.id"
+        :reveal-workspace-id="revealWorkspaceId"
         @board="openBoard"
         @new-workspace="openDialog('workspace')"
         @new-board="openDialog('board', $event)"
         @brief="openDialog('brief')"
         @instructions="openDialog('instructions')"
+        @request-delete="requestDelete"
       />
       <main class="app-board">
         <BoardEditor
@@ -153,7 +191,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           v-else
           class="empty-board"
         >
-          {{ loading ? 'Loading workspaces…' : 'Create a workspace to open your first board.' }}
+          {{ loading ? 'Loading workspaces…' : catalog.length ? 'Open or add a board in a workspace.' : 'Create a workspace to open your first board.' }}
         </p>
       </main>
     </div>
@@ -185,11 +223,13 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
       :workspaces="catalog"
       :current-text="dialog.text"
       :workspace-name="catalog.find(item => item.id === dialog?.workspaceId)?.name"
+      :deletion="deletion"
       :busy="switching"
-      :error="saveError || error"
+      :error="dialog.mode === 'delete' ? error : saveError || error"
       @close="dialog = undefined"
       @submit="submitDialog"
       @open="openResult"
+      @confirm-delete="confirmDelete"
     />
   </div>
 </template>

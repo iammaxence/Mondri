@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import { findEntries } from './finder'
 import type { FinderResult } from './finder'
-import type { DialogMode, Workspace } from './workspaceTypes'
+import type { DeleteTarget, DialogMode, Workspace } from './workspaceTypes'
 
 const titles: Record<DialogMode, string> = {
   workspace: 'New workspace',
@@ -10,25 +10,30 @@ const titles: Record<DialogMode, string> = {
   finder: 'Find a workspace or board',
   brief: 'Workspace brief',
   instructions: 'Board instructions',
+  delete: 'Confirm deletion',
 }
 const props = defineProps<{
   mode: DialogMode
   workspaces: readonly Workspace[]
   currentText: string
   workspaceName?: string
+  deletion?: DeleteTarget
   busy: boolean
   error: string
 }>()
-const emit = defineEmits<{ close: []; submit: [text: string]; open: [result: FinderResult] }>()
+const emit = defineEmits<{ close: []; submit: [text: string]; open: [result: FinderResult]; confirmDelete: [] }>()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const field = useTemplateRef<HTMLElement>('field')
 const id = useId()
 const text = ref(props.currentText)
 const highlighted = ref(0)
-const title = computed(() => props.mode === 'board' && props.workspaceName
-  ? `New board in ${props.workspaceName}`
-  : titles[props.mode])
+const title = computed(() => {
+  if (props.deletion) return `Delete ${props.deletion.kind}?`
+  if (props.mode === 'board' && props.workspaceName) return `New board in ${props.workspaceName}`
+  return titles[props.mode]
+})
+const boardCount = computed(() => props.deletion?.kind === 'workspace' ? props.deletion.entry.boards.length : 0)
 const results = computed(() => findEntries(props.workspaces, text.value))
 const context = computed(() => props.mode === 'brief' || props.mode === 'instructions')
 const resultId = (index: number) => `${id}-result-${index}`
@@ -80,12 +85,42 @@ onBeforeUnmount(() => dialog.value?.close())
     ref="dialog"
     class="workspace-dialog"
     :aria-labelledby="id"
+    :aria-describedby="deletion ? id + '-description' : undefined"
     @cancel.prevent="close"
   >
     <h2 :id="id">
       {{ title }}
     </h2>
-    <div v-if="mode === 'finder'">
+    <template v-if="deletion">
+      <p :id="id + '-description'">
+        <template v-if="deletion.kind === 'workspace'">
+          Permanently delete “{{ deletion.entry.name }}” and its
+          {{ boardCount }} {{ boardCount === 1 ? 'board' : 'boards' }}?
+        </template>
+        <template v-else>
+          Permanently delete the board “{{ deletion.entry.name }}”?
+        </template>
+      </p>
+      <div class="actions">
+        <button
+          ref="field"
+          type="button"
+          :disabled="busy"
+          @click="close"
+        >
+          Cancel
+        </button>
+        <button
+          class="danger"
+          type="button"
+          :disabled="busy"
+          @click="emit('confirmDelete')"
+        >
+          Delete {{ deletion.kind }}
+        </button>
+      </div>
+    </template>
+    <div v-else-if="mode === 'finder'">
       <input
         ref="field"
         v-model="text"
@@ -230,6 +265,11 @@ button:enabled {
 
 .primary {
   background: #35523d;
+  color: white;
+}
+
+.danger {
+  background: #a32e2e;
   color: white;
 }
 

@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { BoardScene } from '../../shared/boardScene'
 import { workspaceApi } from './workspaceApi'
-import type { Board, BoardSummary, Workspace } from './workspaceTypes'
+import type { Board, BoardSummary, DeleteTarget, Workspace } from './workspaceTypes'
 
 type Recent = { workspaceId?: string; boards: Record<string, string> }
 const preferenceKey = 'mondri.recent'
@@ -60,15 +60,19 @@ export function useWorkspaces() {
     if (!saveError.value) void flush()
   }
 
-  function activateBoard(board: Board) {
-    activeBoard.value = board
-    recent.workspaceId = board.workspaceId
-    recent.boards[board.workspaceId] = board.id
+  function persistRecent() {
     try {
       localStorage.setItem(preferenceKey, JSON.stringify(recent))
     } catch {
       // Board contents are stored by the API.
     }
+  }
+
+  function activateBoard(board: Board) {
+    activeBoard.value = board
+    recent.workspaceId = board.workspaceId
+    recent.boards[board.workspaceId] = board.id
+    persistRecent()
   }
 
   async function loadBoard(id: string) {
@@ -84,7 +88,8 @@ export function useWorkspaces() {
     error.value = ''
     try {
       catalog.value = await workspaceApi.list()
-      const workspace = catalog.value.find(item => item.id === recent.workspaceId) ?? catalog.value[0]
+      const workspace = catalog.value.find(item => item.id === recent.workspaceId && item.boards.length)
+        ?? catalog.value.find(item => item.boards.length)
       const board = workspace && lastBoard(workspace)
       if (board) await loadBoard(board.id)
     } catch (problem) {
@@ -94,12 +99,12 @@ export function useWorkspaces() {
     }
   }
 
-  async function navigate(action: () => Promise<void>) {
+  async function navigate(action: () => Promise<void>, flushBefore = true) {
     if (switching.value || loading.value) return false
     switching.value = true
     error.value = ''
     try {
-      if (!await flush()) return false
+      if (flushBefore && !await flush()) return false
       await action()
       return true
     } catch (problem) {
@@ -140,6 +145,53 @@ export function useWorkspaces() {
     })
   }
 
+  function deleteEntry(target: DeleteTarget) {
+    return navigate(async () => {
+      const board = activeBoard.value
+      const removesActive = board && (target.kind === 'workspace'
+        ? target.entry.id === board.workspaceId
+        : target.entry.id === board.id)
+      if (removesActive) await saveRequest
+
+      if (target.kind === 'workspace') {
+        const { id, boards } = target.entry
+        try {
+          await workspaceApi.deleteWorkspace(id, boards.length)
+        } catch (problem) {
+          catalog.value = await workspaceApi.list().catch(() => catalog.value)
+          throw problem
+        }
+        catalog.value = catalog.value.filter(workspace => workspace.id !== id)
+        delete recent.boards[id]
+        if (recent.workspaceId === id) recent.workspaceId = undefined
+      } else {
+        const { id, workspaceId } = target.entry
+        await workspaceApi.deleteBoard(id)
+        updateWorkspace(workspaceId, current => ({
+          ...current, boards: current.boards.filter(item => item.id !== id),
+        }))
+        if (recent.boards[workspaceId] === id) delete recent.boards[workspaceId]
+      }
+      persistRecent()
+
+      if (!removesActive) return
+
+      draft = undefined
+      saveError.value = ''
+      activeBoard.value = undefined
+      const workspace = catalog.value.find(item => item.id === board.workspaceId && item.boards.length)
+        ?? catalog.value.find(item => item.boards.length)
+      const next = workspace && lastBoard(workspace)
+      if (next) {
+        try {
+          await loadBoard(next.id)
+        } catch (problem) {
+          error.value = message(problem)
+        }
+      }
+    }, false)
+  }
+
   async function updateContext(kind: 'brief' | 'instructions', text: string) {
     const board = activeBoard.value
     if (!board) return false
@@ -160,6 +212,6 @@ export function useWorkspaces() {
 
   return {
     catalog, activeWorkspace, activeBoard, loading, switching, error, saveError,
-    initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, editBoard, flush,
+    initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, deleteEntry, editBoard, flush,
   }
 }

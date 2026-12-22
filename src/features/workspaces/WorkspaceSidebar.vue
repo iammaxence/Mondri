@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ChevronRight, Plus } from '@lucide/vue'
+import { ChevronRight, Plus, Trash2 } from '@lucide/vue'
 import { ref, watch } from 'vue'
-import type { BoardSummary, Workspace } from './workspaceTypes'
+import type { BoardSummary, DeleteTarget, Workspace } from './workspaceTypes'
 
 const props = defineProps<{
   workspaces: readonly Workspace[]
   workspaceId?: string
   boardId?: string
+  revealWorkspaceId?: string
 }>()
 const emit = defineEmits<{
   board: [board: BoardSummary]
@@ -14,12 +15,17 @@ const emit = defineEmits<{
   newBoard: [workspaceId: string]
   brief: []
   instructions: []
+  requestDelete: [target: DeleteTarget]
 }>()
 
 const expanded = ref(new Set<string>())
 
 watch([() => props.workspaceId, () => props.boardId], ([workspaceId]) => {
   if (workspaceId) expanded.value.add(workspaceId)
+}, { immediate: true })
+
+watch(() => props.revealWorkspaceId, (id) => {
+  if (id) expanded.value.add(id)
 }, { immediate: true })
 
 function toggleWorkspace(id: string) {
@@ -41,20 +47,34 @@ function toggleWorkspace(id: string) {
           v-for="workspace in workspaces"
           :key="workspace.id"
         >
-          <button
-            class="workspace-row"
-            :class="{ 'is-current': workspace.id === workspaceId }"
-            type="button"
-            :aria-expanded="expanded.has(workspace.id)"
-            :aria-controls="expanded.has(workspace.id) ? 'boards-' + workspace.id : undefined"
-            @click="toggleWorkspace(workspace.id)"
-          >
-            <ChevronRight
-              :size="15"
-              aria-hidden="true"
-            />
-            <span>{{ workspace.name }}</span>
-          </button>
+          <div class="sidebar-row">
+            <button
+              class="workspace-row"
+              :class="{ 'is-current': workspace.id === workspaceId }"
+              type="button"
+              :aria-expanded="expanded.has(workspace.id)"
+              :aria-controls="expanded.has(workspace.id) ? 'boards-' + workspace.id : undefined"
+              @click="toggleWorkspace(workspace.id)"
+            >
+              <ChevronRight
+                :size="15"
+                aria-hidden="true"
+              />
+              <span>{{ workspace.name }}</span>
+            </button>
+            <button
+              class="delete-action"
+              type="button"
+              :aria-label="'Delete workspace ' + workspace.name"
+              title="Delete workspace"
+              @click="emit('requestDelete', { kind: 'workspace', entry: workspace })"
+            >
+              <Trash2
+                :size="14"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
           <div
             v-if="expanded.has(workspace.id)"
             :id="'boards-' + workspace.id"
@@ -68,6 +88,7 @@ function toggleWorkspace(id: string) {
               <li
                 v-for="board in workspace.boards"
                 :key="board.id"
+                class="sidebar-row"
               >
                 <button
                   type="button"
@@ -75,6 +96,18 @@ function toggleWorkspace(id: string) {
                   @click="emit('board', board)"
                 >
                   {{ board.name }}
+                </button>
+                <button
+                  class="delete-action"
+                  type="button"
+                  :aria-label="'Delete board ' + board.name"
+                  title="Delete board"
+                  @click="emit('requestDelete', { kind: 'board', entry: board })"
+                >
+                  <Trash2
+                    :size="14"
+                    aria-hidden="true"
+                  />
                 </button>
               </li>
             </ul>
@@ -173,9 +206,56 @@ button {
   }
 
   &[aria-current] {
-    background: #e0eadb;
     color: #35523d;
     font-weight: 600;
+  }
+}
+
+.sidebar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+
+  &:hover,
+  &:focus-within {
+    background: var(--color-paper);
+  }
+
+  &:has(> [aria-current]) {
+    background: #e0eadb;
+  }
+
+  > button:hover {
+    background: transparent;
+  }
+
+  &:hover .delete-action,
+  &:focus-within .delete-action {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.delete-action {
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  padding: 0;
+  color: #a32e2e;
+
+  opacity: 0;
+  pointer-events: none;
+
+  @media (hover: none) and (pointer: coarse) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  &:hover {
+    color: #812424;
   }
 }
 

@@ -80,3 +80,65 @@ test('should preserve the saved scene when a stale revision is submitted', async
     await api.close()
   }
 })
+
+test('should keep a workspace when its board count no longer matches the confirmation', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Test' })
+    const path = `/workspaces/${workspace.id}`
+    await api.request(path + '/boards', 'POST', { name: 'Second board' })
+
+    // When
+    const result = await api.request(path, 'DELETE', { boardCount: 1 })
+
+    // Then
+    assert.equal(result.status, 409)
+    const { body: catalog } = await api.request('/workspaces')
+    assert.equal(catalog[0].boards.length, 2)
+  } finally {
+    await api.close()
+  }
+})
+
+test('should remove only the requested board when deleting the last board in a workspace', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Test' })
+    const path = `/boards/${workspace.boards[0].id}`
+
+    // When
+    const result = await api.request(path, 'DELETE')
+
+    // Then
+    assert.equal(result.status, 200)
+    assert.equal((await api.request(path)).status, 404)
+    const { body: catalog } = await api.request('/workspaces')
+    assert.deepEqual(catalog, [{ ...workspace, boards: [] }])
+  } finally {
+    await api.close()
+  }
+})
+
+test('should remove all of a workspace’s boards when deletion is confirmed with the current count', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Test' })
+    const path = `/workspaces/${workspace.id}`
+    const { body: second } = await api.request(path + '/boards', 'POST', { name: 'Second board' })
+    const { body: retained } = await api.request('/workspaces', 'POST', { name: 'Retained' })
+
+    // When
+    const result = await api.request(path, 'DELETE', { boardCount: 2 })
+
+    // Then
+    assert.equal(result.status, 200)
+    assert.equal((await api.request(`/boards/${workspace.boards[0].id}`)).status, 404)
+    assert.equal((await api.request(`/boards/${second.id}`)).status, 404)
+    assert.deepEqual((await api.request('/workspaces')).body, [retained])
+  } finally {
+    await api.close()
+  }
+})

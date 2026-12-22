@@ -19,6 +19,8 @@ export const workspaceApi = {
   createWorkspace: (name: string) => request<Workspace>('/workspaces', 'POST', { name }),
   createBoard: (workspaceId: string, name: string) =>
     request<BoardSummary>(`/workspaces/${workspaceId}/boards`, 'POST', { name }),
+  deleteWorkspace: (id: string, boardCount: number) => request(`/workspaces/${id}`, 'DELETE', { boardCount }),
+  deleteBoard: (id: string) => request(`/boards/${id}`, 'DELETE'),
   board: (id: string) => request<Board>(`/boards/${id}`),
   save: (id: string, revision: number, scene: BoardScene) =>
     request<{ revision: number }>(`/boards/${id}/scene`, 'PUT', { revision, scene }),

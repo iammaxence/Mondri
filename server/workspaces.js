@@ -106,6 +106,10 @@ export function createWorkspaceServer(filename) {
   const getBoard = db.prepare('SELECT id, workspace_id AS workspaceId, name, instructions, revision, scene FROM boards WHERE id = ?')
   const insertWorkspace = db.prepare('INSERT INTO workspaces (id, name) VALUES (?, ?)')
   const insertBoard = db.prepare('INSERT INTO boards (id, workspace_id, name) VALUES (?, ?, ?)')
+  const deleteBoard = db.prepare('DELETE FROM boards WHERE id = ?')
+  const countWorkspaceBoards = db.prepare('SELECT count(*) AS count FROM boards WHERE workspace_id = ?')
+  const deleteWorkspaceBoards = db.prepare('DELETE FROM boards WHERE workspace_id = ?')
+  const deleteWorkspace = db.prepare('DELETE FROM workspaces WHERE id = ?')
   const setBrief = db.prepare('UPDATE workspaces SET brief = ? WHERE id = ?')
   const setInstructions = db.prepare('UPDATE boards SET instructions = ? WHERE id = ?')
   const setScene = db.prepare('UPDATE boards SET revision = revision + 1, scene = ? WHERE id = ? AND revision = ?')
@@ -153,6 +157,33 @@ export function createWorkspaceServer(filename) {
       const brief = textFrom((await jsonBody(request)).brief)
       if (!setBrief.run(brief, workspaceRoute[1]).changes) throw new RequestError(404, 'Workspace not found.')
       return [200, { brief }]
+    }
+    if (workspaceRoute && method === 'DELETE' && !workspaceRoute[2]) {
+      const id = workspaceRoute[1]
+      const { boardCount } = await jsonBody(request)
+      if (!Number.isSafeInteger(boardCount) || boardCount < 0) {
+        throw new RequestError(400, 'Confirm the number of boards to delete.')
+      }
+
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        if (getWorkspace.get(id)) {
+          if (countWorkspaceBoards.get(id).count !== boardCount) {
+            throw new RequestError(409, 'The board count changed. Review the updated count before deleting.')
+          }
+          deleteWorkspaceBoards.run(id)
+          deleteWorkspace.run(id)
+        }
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+      return [200, {}]
+    }
+    if (boardRoute && method === 'DELETE' && !boardRoute[2]) {
+      deleteBoard.run(boardRoute[1])
+      return [200, {}]
     }
     if (boardRoute && method === 'GET' && !boardRoute[2]) {
       const board = requireRecord(getBoard, boardRoute[1])

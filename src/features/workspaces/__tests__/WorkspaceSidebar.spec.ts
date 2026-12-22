@@ -13,11 +13,12 @@ function mountSidebar() {
   const container = document.createElement('div')
   const board = vi.fn()
   const newBoard = vi.fn()
+  const requestDelete = vi.fn()
   const app = createApp(WorkspaceSidebar, {
-    workspaces, workspaceId: 'alpha', boardId: alphaBoard.id, onBoard: board, onNewBoard: newBoard,
+    workspaces, workspaceId: 'alpha', boardId: alphaBoard.id, onBoard: board, onNewBoard: newBoard, onRequestDelete: requestDelete,
   })
   app.mount(container)
-  return { container, board, newBoard, unmount: () => app.unmount() }
+  return { container, board, newBoard, requestDelete, unmount: () => app.unmount() }
 }
 
 describe('WorkspaceSidebar', () => {
@@ -72,6 +73,39 @@ describe('WorkspaceSidebar', () => {
 
       // Then
       expect(newBoard).toHaveBeenCalledExactlyOnceWith('beta')
+    } finally {
+      unmount()
+    }
+  })
+})
+
+describe('Sidebar deletion', () => {
+  it('should request deletion for the named workspace when its bin is clicked', () => {
+    // Given
+    const { container, requestDelete, unmount } = mountSidebar()
+
+    try {
+      // When
+      container.querySelector<HTMLButtonElement>('[aria-label="Delete workspace Beta"]')!.click()
+
+      // Then
+      expect(requestDelete).toHaveBeenCalledExactlyOnceWith({ kind: 'workspace', entry: workspaces[1] })
+    } finally {
+      unmount()
+    }
+  })
+
+  it('should request deletion without opening the board when its bin is clicked', () => {
+    // Given
+    const { container, board, requestDelete, unmount } = mountSidebar()
+
+    try {
+      // When
+      container.querySelector<HTMLButtonElement>('[aria-label="Delete board Diagram"]')!.click()
+
+      // Then
+      expect(requestDelete).toHaveBeenCalledExactlyOnceWith({ kind: 'board', entry: alphaBoard })
+      expect(board).not.toHaveBeenCalled()
     } finally {
       unmount()
     }
