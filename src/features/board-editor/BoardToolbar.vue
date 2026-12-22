@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Circle, Grip, Hand, MousePointer2, Pencil, RotateCw, Shapes, Square, Type } from '@lucide/vue'
+import { Circle, Ellipse, Grip, Hand, MousePointer2, Pencil, RotateCw, Shapes, Square, Type } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 
 import BoardTextSettings from './BoardTextSettings.vue'
@@ -10,7 +10,7 @@ import { shapeDefinitions, shapeKinds } from './shapes'
 import type { Point, ShapeKind } from './shapes'
 type Drag = Readonly<{ pointerId: number; start: Point; origin: Point }>
 
-const shapeIcons = { rectangle: Square, circle: Circle } satisfies Record<ShapeKind, unknown>
+const shapeIcons = { rectangle: Square, circle: Circle, ellipse: Ellipse } satisfies Record<ShapeKind, unknown>
 const props = defineProps<{
   selectActive: boolean
   panActive: boolean

@@ -27,8 +27,12 @@ const origin = computed(() => positionStyle(toMinimap({ x: 0, y: 0 }, projection
 const box = computed(() => boundsStyle(viewport.value))
 const previews = computed(() => props.scene.map(shape => ({
   id: shape.id,
-  circle: shape.kind === 'circle',
-  style: { ...boundsStyle(elementBounds(shape)), backgroundColor: shape.kind === 'stroke' ? shape.color : undefined },
+  rounded: shape.kind === 'circle' || shape.kind === 'ellipse',
+  style: {
+    ...boundsStyle(shape.kind === 'ellipse' ? shape : elementBounds(shape)),
+    backgroundColor: shape.kind === 'stroke' ? shape.color : undefined,
+    transform: shape.kind === 'ellipse' && shape.rotation ? `rotate(${shape.rotation}deg)` : undefined,
+  },
 })))
 
 function positionStyle({ x, y }: Point) {
@@ -176,7 +180,7 @@ function navigateByKey(event: KeyboardEvent) {
           v-for="preview in previews"
           :key="preview.id"
           class="minimap-shape"
-          :class="{ 'is-circle': preview.circle }"
+          :class="{ 'is-rounded': preview.rounded }"
           :style="preview.style"
           aria-hidden="true"
         />
@@ -273,7 +277,7 @@ function navigateByKey(event: KeyboardEvent) {
   background: var(--minimap-shape);
   pointer-events: none;
 
-  &.is-circle {
+  &.is-rounded {
     border-radius: 50%;
   }
 }

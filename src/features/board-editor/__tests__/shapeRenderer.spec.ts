@@ -77,3 +77,18 @@ describe('Shape rendering', () => {
     expect(node.fill()).toBe(stroke.color)
   })
 })
+
+
+it('should preserve the ellipse center when width and height are resized independently', () => {
+  // Given
+  const node = new Konva.Ellipse({ x: 80, y: 60, radiusX: 20, radiusY: 10, scaleX: 2, scaleY: 1.5 })
+
+  // When
+  const bounds = readShapeBounds(node)
+  applyShapeBounds(node, bounds)
+
+  // Then
+  expect(bounds).toEqual({ x: 40, y: 45, width: 80, height: 30 })
+  expect(node.position()).toEqual({ x: 80, y: 60 })
+  expect(node.radius()).toEqual({ x: 40, y: 15 })
+})

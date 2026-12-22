@@ -4,6 +4,7 @@ export type { BoardShape, Point, ShapeBounds, ShapeKind } from '../../shared/boa
 export const shapeDefinitions = {
   rectangle: { label: 'Rectangle', shortcut: 'R', width: 144, height: 96 },
   circle: { label: 'Circle', shortcut: 'O', width: 96, height: 96 },
+  ellipse: { label: 'Ellipse', shortcut: 'E', width: 144, height: 96 },
 } as const satisfies Record<ShapeKind, { label: string; shortcut: string; width: number; height: number }>
 
 export const shapeKinds = Object.keys(shapeDefinitions) as readonly ShapeKind[]

@@ -5,6 +5,7 @@ describe('createShape', () => {
   it.each([
     { kind: 'rectangle', width: 144, height: 96 },
     { kind: 'circle', width: 96, height: 96 },
+    { kind: 'ellipse', width: 144, height: 96 },
   ] as const)('should create a centered $kind when the factory is called', ({ kind, width, height }) => {
     // Given
     const center = Object.freeze({ x: 200, y: 120 })
@@ -21,6 +22,7 @@ describe('Shape shortcuts', () => {
   it.each([
     { key: 'r', kind: 'rectangle' },
     { key: 'O', kind: 'circle' },
+    { key: 'e', kind: 'ellipse' },
     { key: 'Delete', kind: undefined },
   ])('should resolve to $kind when the key is $key', ({ key, kind }) => {
     // Given

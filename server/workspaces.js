@@ -73,7 +73,7 @@ function sceneFrom(value) {
     }
 
     if (
-      !['rectangle', 'circle'].includes(shape.kind) ||
+      !['rectangle', 'circle', 'ellipse'].includes(shape.kind) ||
       ![shape.x, shape.y, shape.width, shape.height].every(finite) ||
       shape.width <= 0 || shape.height <= 0 ||
       (shape.kind === 'circle' && shape.width !== shape.height)

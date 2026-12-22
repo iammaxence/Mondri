@@ -76,3 +76,15 @@ describe('Minimap geometry', () => {
     expect(boardPoint).toEqual(point)
   })
 })
+
+
+it('should use the true extents when an ellipse rotates around its center', () => {
+  // Given
+  const ellipse: BoardShape = { id: 'oval', kind: 'ellipse', x: 10, y: 20, width: 100, height: 40, rotation: 90 }
+
+  // When
+  const bounds = elementBounds(ellipse)
+
+  // Then
+  expect(bounds).toEqual({ x: 40, y: -10, width: 40, height: 100 })
+})

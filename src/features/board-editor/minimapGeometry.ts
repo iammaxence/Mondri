@@ -24,6 +24,14 @@ export function elementBounds(element: BoardElement): ShapeBounds {
   const angle = rotation * Math.PI / 180
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
+  if (element.kind === 'ellipse') {
+    const rx = element.width / 2
+    const ry = element.height / 2
+    const halfWidth = Math.hypot(rx * cos, ry * sin)
+    const halfHeight = Math.hypot(rx * sin, ry * cos)
+    return { x: x + rx - halfWidth, y: y + ry - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight }
+  }
+
   const points = element.kind === 'stroke' ? element.points : [
     { x: 0, y: 0 },
     { x: element.width, y: 0 },
