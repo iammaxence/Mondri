@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ChevronRight, FileText, Folder, Info, Plus, RectangleHorizontal, Trash2 } from '@lucide/vue'
-import { nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { ChevronRight, FileText, Folder, Info, Palette, Plus, RectangleHorizontal, Trash2 } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import LiquidComposition from '../../shared/liquid-composition/LiquidComposition.vue'
+import { resolveWorkspacePigments, workspaceIdentityTokens, workspacePigmentColor } from './workspaceIdentity'
 import type { BoardSummary, WorkspaceEntry, Workspace } from './workspaceTypes'
 
 const props = defineProps<{
@@ -17,7 +19,14 @@ const emit = defineEmits<{
   brief: []
   instructions: []
   requestDelete: [target: WorkspaceEntry]
+  editIdentity: [workspaceId: string]
 }>()
+
+const activeWorkspace = computed(() => props.workspaces.find(workspace => workspace.id === props.workspaceId))
+const bannerColors = computed(() => resolveWorkspacePigments(activeWorkspace.value?.pigments).map(workspacePigmentColor))
+const identityStyles = computed(() => new Map(props.workspaces.map(workspace =>
+  [workspace.id, workspaceIdentityTokens(workspace.pigments)],
+)))
 
 const expanded = ref(new Set<string>())
 const sidebar = useTemplateRef<HTMLElement>('sidebar')
@@ -121,11 +130,22 @@ function toggleWorkspace(id: string) {
     class="workspace-sidebar"
     @pointerdown.capture="cancelRowClick"
   >
-    <div
-      v-if="workspaceId"
+    <button
+      v-if="activeWorkspace"
       class="workspace-pigment"
-      aria-hidden="true"
-    />
+      type="button"
+      :aria-label="'Edit Liquid Identity for ' + activeWorkspace.name"
+      title="Edit Liquid Identity"
+      @click="emit('editIdentity', activeWorkspace.id)"
+    >
+      <LiquidComposition
+        :colors="bannerColors"
+        :seed="activeWorkspace.id"
+      />
+      <span class="banner-edit">
+        <Palette aria-hidden="true" />
+      </span>
+    </button>
     <h2>Workspaces</h2>
     <nav
       aria-label="Workspaces"
@@ -136,6 +156,8 @@ function toggleWorkspace(id: string) {
         <li
           v-for="workspace in workspaces"
           :key="workspace.id"
+          data-workspace-identity
+          :style="identityStyles.get(workspace.id)"
         >
           <div class="sidebar-row">
             <form
@@ -166,6 +188,7 @@ function toggleWorkspace(id: string) {
               :class="{ 'is-current': workspace.id === workspaceId }"
               type="button"
               :aria-expanded="expanded.has(workspace.id)"
+              :aria-current="workspace.id === workspaceId ? 'true' : undefined"
               :aria-controls="expanded.has(workspace.id) ? 'boards-' + workspace.id : undefined"
               title="Double-click to rename"
               aria-keyshortcuts="F2"
@@ -183,18 +206,30 @@ function toggleWorkspace(id: string) {
               />
               <span>{{ workspace.name }}</span>
             </button>
-            <button
-              class="delete-action"
-              type="button"
-              :aria-label="'Delete workspace ' + workspace.name"
-              title="Delete workspace"
-              @click="emit('requestDelete', { kind: 'workspace', entry: workspace })"
-            >
-              <Trash2
-                :size="14"
-                aria-hidden="true"
-              />
-            </button>
+            <div class="workspace-row-actions">
+              <button
+                v-if="workspace.id !== workspaceId"
+                class="identity-action"
+                type="button"
+                :aria-label="'Edit Liquid Identity for ' + workspace.name"
+                title="Edit Liquid Identity"
+                @click="emit('editIdentity', workspace.id)"
+              >
+                <Palette aria-hidden="true" />
+              </button>
+              <button
+                class="delete-action"
+                type="button"
+                :aria-label="'Delete workspace ' + workspace.name"
+                title="Delete workspace"
+                @click="emit('requestDelete', { kind: 'workspace', entry: workspace })"
+              >
+                <Trash2
+                  :size="14"
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
           </div>
           <div
             v-if="expanded.has(workspace.id)"
@@ -331,11 +366,29 @@ function toggleWorkspace(id: string) {
 }
 
 .workspace-pigment {
-  @include liquid.workspace-pigment;
-
+  position: relative;
   flex: none;
-  block-size: clamp(var(--space-10), 6vw, 4.875rem);
-  margin-block-end: var(--space-2);
+  padding: 0;
+  border-color: var(--glass-edge);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-subtle);
+}
+
+.banner-edit {
+  position: absolute;
+  inset: auto var(--space-2) var(--space-2) auto;
+  display: grid;
+  place-items: center;
+  inline-size: var(--size-target-min);
+  block-size: var(--size-target-min);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-subtle);
+}
+
+.workspace-row-actions {
+  display: flex;
 }
 
 h2 {
@@ -395,13 +448,13 @@ button {
   }
 
   &.is-current-board {
-    background: var(--sidebar-row-selection);
-    color: var(--color-selection-ink);
+    background: var(--workspace-selection-background);
+    color: var(--workspace-selection-foreground);
     font-weight: var(--font-weight-semibold);
   }
 
-  &:hover .delete-action,
-  &:focus-within .delete-action {
+  &:hover :is(.delete-action, .identity-action),
+  &:focus-within :is(.delete-action, .identity-action) {
     opacity: 1;
     pointer-events: auto;
   }
@@ -424,7 +477,8 @@ button {
   padding-inline: var(--space-3);
 }
 
-.delete-action {
+.delete-action,
+.identity-action {
   display: grid;
   place-items: center;
   inline-size: var(--size-target-min);
@@ -445,6 +499,14 @@ button {
   }
 }
 
+.identity-action {
+  color: var(--workspace-indicator-color);
+
+  &:hover {
+    color: var(--workspace-selection-foreground);
+  }
+}
+
 .workspace-row,
 .board-row,
 .add-action,
@@ -462,6 +524,10 @@ button {
     transition: transform var(--duration-fast) var(--easing-standard);
   }
 
+  .workspace-icon {
+    color: var(--workspace-indicator-color);
+  }
+
   &[aria-expanded='true'] > svg:first-child {
     transform: rotate(90deg);
   }
@@ -470,7 +536,7 @@ button {
     font-weight: var(--font-weight-bold);
 
     &::after {
-      @include liquid.active;
+      @include liquid.chip(var(--workspace-accent), var(--workspace-indicator-color));
 
       flex: none;
       inline-size: var(--space-2);
@@ -495,7 +561,7 @@ button {
   color: inherit;
 
   &[aria-current]::before {
-    @include liquid.active;
+    @include liquid.chip(var(--workspace-accent), var(--workspace-indicator-color));
 
     position: absolute;
     inset-inline-start: var(--space-3);
@@ -567,7 +633,7 @@ button {
     display: none;
   }
 
-  .delete-action {
+  .delete-action, .identity-action {
     margin-inline-end: 0;
   }
 }
@@ -577,7 +643,7 @@ button {
     min-block-size: var(--size-touch);
   }
 
-  .delete-action {
+  .delete-action, .identity-action {
     min-block-size: var(--size-control);
     inline-size: var(--size-control-sm);
   }

@@ -3,18 +3,21 @@ import { PanelLeft, Search } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { BoardEditor, defaultPencilStyle } from '../features/board-editor'
 import type { BoardOffset } from '../features/board-editor'
-import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces } from '../features/workspaces'
-import type { WorkspaceEntry, DialogMode, FinderResult } from '../features/workspaces'
+import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces, workspaceIdentityTokens } from '../features/workspaces'
+import type { WorkspaceEntry, DialogMode, FinderResult, WorkspacePigment } from '../features/workspaces'
 
 const {
   catalog, activeWorkspace, activeBoard, loading, switching, error, saveError,
-  initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, renameEntry, deleteEntry, editBoard, flush,
+  initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, updateIdentity, renameEntry, deleteEntry, editBoard, flush,
 } = useWorkspaces()
+const identityTokens = computed(() => workspaceIdentityTokens(activeWorkspace.value?.pigments))
 const sidebarOpen = ref(true)
 const revealWorkspaceId = ref<string>()
 const pencilStyle = ref(defaultPencilStyle)
 const boardOffsets = new Map<string, BoardOffset>()
 const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string; deletion?: WorkspaceEntry }>()
+
+const dialogWorkspace = computed(() => catalog.value.find(item => item.id === dialog.value?.workspaceId))
 
 const deletion = computed(() => {
   const target = dialog.value?.deletion
@@ -58,6 +61,12 @@ async function submitDialog(text: string) {
     : mode === 'board' && workspaceId ? await createBoard(workspaceId, text)
     : mode === 'brief' || mode === 'instructions' ? await updateContext(mode, text) : false
   if (success) dialog.value = undefined
+}
+
+async function saveIdentity(pigments: readonly WorkspacePigment[]) {
+  if (dialog.value?.mode !== 'identity' || !dialog.value.workspaceId) return
+
+  if (await updateIdentity(dialog.value.workspaceId, pigments)) dialog.value = undefined
 }
 
 async function openResult(result: FinderResult) {
@@ -126,6 +135,8 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
 <template>
   <div
     class="app-shell"
+    data-workspace-identity
+    :style="identityTokens"
     :class="{ 'has-sidebar': sidebarOpen && !loading }"
   >
     <header class="app-header">
@@ -187,6 +198,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
         @brief="openDialog('brief')"
         @instructions="openDialog('instructions')"
         @request-delete="requestDelete"
+        @edit-identity="openDialog('identity', $event)"
       />
       <main
         class="app-board"
@@ -236,14 +248,17 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
       :mode="dialog.mode"
       :workspaces="catalog"
       :current-text="dialog.text"
-      :workspace-name="catalog.find(item => item.id === dialog?.workspaceId)?.name"
+      :workspace-name="dialogWorkspace?.name"
+      :identity-pigments="dialogWorkspace?.pigments"
+      :identity-seed="dialogWorkspace?.id"
       :deletion="deletion"
       :busy="switching"
-      :error="dialog.mode === 'delete' ? error : saveError || error"
+      :error="dialog.mode === 'delete' || dialog.mode === 'identity' ? error : saveError || error"
       @close="dialog = undefined"
       @submit="submitDialog"
       @open="openResult"
       @confirm-delete="confirmDelete"
+      @save-identity="saveIdentity"
     />
   </div>
 </template>
@@ -360,7 +375,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
   white-space: pre;
 
   &::before {
-    @include liquid.chip(var(--color-brand-blue), var(--pigment-cobalt-depth));
+    @include liquid.chip(var(--workspace-accent), var(--workspace-indicator-color));
 
     flex: none;
     inline-size: var(--space-3);

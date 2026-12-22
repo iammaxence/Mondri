@@ -51,6 +51,9 @@
   --glass-sheen: rgb(255 255 255 / 17%);
   --glass-overlay: rgb(24 24 27 / 17%);
   --glass-blur: 12px;
+  --workspace-pigment-primary: var(--color-brand-blue);
+  --workspace-pigment-secondary: var(--color-brand-red);
+  --workspace-pigment-tertiary: var(--color-brand-yellow);
   --pigment-cobalt-highlight: var(--primitive-color-blue-400);
   --pigment-cobalt-depth: var(--primitive-color-blue-700);
   --pigment-cobalt-shadow: var(--primitive-color-blue-800);

@@ -23,6 +23,17 @@ function textFrom(value) {
   return value
 }
 
+const workspacePigments = new Set(['blue', 'red', 'yellow'])
+
+function pigmentsFrom(value) {
+  if (
+    !Array.isArray(value) || !value.length ||
+    !value.every(pigment => workspacePigments.has(pigment)) ||
+    new Set(value).size !== value.length
+  ) throw new RequestError(400, 'Choose at least one pigment, with no duplicates.')
+  return value
+}
+
 const finite = value => typeof value === 'number' && Number.isFinite(value)
 
 function sceneFrom(value) {
@@ -98,9 +109,18 @@ export function createWorkspaceServer(filename) {
       name TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '',
       revision INTEGER NOT NULL DEFAULT 0, scene TEXT NOT NULL DEFAULT '[]'
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS workspace_identities (
+      workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+      pigments TEXT NOT NULL
+    ) STRICT;
     CREATE INDEX IF NOT EXISTS boards_workspace_idx ON boards(workspace_id);
   `)
-  const listWorkspaces = db.prepare('SELECT id, name, brief FROM workspaces ORDER BY rowid')
+  const listWorkspaces = db.prepare(`
+    SELECT w.id, w.name, w.brief, identity.pigments
+    FROM workspaces w
+    LEFT JOIN workspace_identities identity ON identity.workspace_id = w.id
+    ORDER BY w.rowid
+  `)
   const listBoards = db.prepare('SELECT id, workspace_id AS workspaceId, name, instructions FROM boards ORDER BY rowid')
   const getWorkspace = db.prepare('SELECT id, name, brief FROM workspaces WHERE id = ?')
   const getBoard = db.prepare('SELECT id, workspace_id AS workspaceId, name, instructions, revision, scene FROM boards WHERE id = ?')
@@ -110,6 +130,11 @@ export function createWorkspaceServer(filename) {
   const countWorkspaceBoards = db.prepare('SELECT count(*) AS count FROM boards WHERE workspace_id = ?')
   const deleteWorkspaceBoards = db.prepare('DELETE FROM boards WHERE workspace_id = ?')
   const deleteWorkspace = db.prepare('DELETE FROM workspaces WHERE id = ?')
+  const setWorkspacePigments = db.prepare(`
+    INSERT INTO workspace_identities (workspace_id, pigments)
+    SELECT id, ? FROM workspaces WHERE id = ?
+    ON CONFLICT(workspace_id) DO UPDATE SET pigments = excluded.pigments
+  `)
   const setWorkspaceName = db.prepare('UPDATE workspaces SET name = ? WHERE id = ?')
   const setBoardName = db.prepare('UPDATE boards SET name = ? WHERE id = ?')
   const setBrief = db.prepare('UPDATE workspaces SET brief = ? WHERE id = ?')
@@ -129,7 +154,11 @@ export function createWorkspaceServer(filename) {
     const boardRoute = /^\/api\/boards\/([^/]+)(\/scene)?$/.exec(path)
     if (path === '/api/workspaces' && method === 'GET') {
       const byWorkspace = Map.groupBy(listBoards.all(), board => board.workspaceId)
-      return [200, listWorkspaces.all().map(workspace => ({ ...workspace, boards: byWorkspace.get(workspace.id) ?? [] }))]
+      return [200, listWorkspaces.all().map(({ pigments, ...workspace }) => ({
+        ...workspace,
+        ...(pigments === null ? {} : { pigments: JSON.parse(pigments) }),
+        boards: byWorkspace.get(workspace.id) ?? [],
+      }))]
     }
     if (path === '/api/workspaces' && method === 'POST') {
       const name = nameFrom((await jsonBody(request)).name)
@@ -157,6 +186,13 @@ export function createWorkspaceServer(filename) {
     }
     if (workspaceRoute && method === 'PATCH' && !workspaceRoute[2]) {
       const patch = await jsonBody(request)
+      if (Object.hasOwn(patch, 'pigments')) {
+        const pigments = pigmentsFrom(patch.pigments)
+        if (!setWorkspacePigments.run(JSON.stringify(pigments), workspaceRoute[1]).changes) {
+          throw new RequestError(404, 'Workspace not found.')
+        }
+        return [200, { pigments }]
+      }
       if (Object.hasOwn(patch, 'name')) {
         const name = nameFrom(patch.name)
         if (!setWorkspaceName.run(name, workspaceRoute[1]).changes) throw new RequestError(404, 'Workspace not found.')

@@ -11,6 +11,7 @@ describe('Workspace API requests', () => {
     { operation: 'creating a board', run: () => workspaceApi.createBoard('w', 'Design'), method: 'POST', path: '/workspaces/w/boards', body: { name: 'Design' } },
     { operation: 'renaming a workspace', run: () => workspaceApi.renameWorkspace('w', 'Design'), method: 'PATCH', path: '/workspaces/w', body: { name: 'Design' } },
     { operation: 'renaming a board', run: () => workspaceApi.renameBoard('b', 'Design'), method: 'PATCH', path: '/boards/b', body: { name: 'Design' } },
+    { operation: 'saving Liquid Identity', run: () => workspaceApi.setIdentity('w', ['yellow', 'red']), method: 'PATCH', path: '/workspaces/w', body: { pigments: ['yellow', 'red'] } },
     { operation: 'saving the workspace brief', run: () => workspaceApi.setBrief('w', 'Design'), method: 'PATCH', path: '/workspaces/w', body: { brief: 'Design' } },
     { operation: 'saving board instructions', run: () => workspaceApi.setInstructions('b', 'Design'), method: 'PATCH', path: '/boards/b', body: { instructions: 'Design' } },
     { operation: 'deleting a workspace', run: () => workspaceApi.deleteWorkspace('w', 3), method: 'DELETE', path: '/workspaces/w', body: { boardCount: 3 } },

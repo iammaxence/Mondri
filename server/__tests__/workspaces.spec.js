@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
 import { createWorkspaceServer } from '../workspaces.js'
 
 async function openServer(filename) {
@@ -129,6 +130,7 @@ test('should remove all of a workspace’s boards when deletion is confirmed wit
     const path = `/workspaces/${workspace.id}`
     const { body: second } = await api.request(path + '/boards', 'POST', { name: 'Second board' })
     const { body: retained } = await api.request('/workspaces', 'POST', { name: 'Retained' })
+    assert.equal((await api.request(path, 'PATCH', { pigments: ['yellow'] })).status, 200)
 
     // When
     const result = await api.request(path, 'DELETE', { boardCount: 2 })
@@ -169,6 +171,63 @@ test('should preserve board content and revision when renaming a board and its w
     assert.equal(catalog[0].name, 'After')
     assert.equal(catalog[0].brief, 'Workspace context')
     assert.equal(catalog[0].boards[0].name, 'Data flow')
+  } finally {
+    await api.close()
+  }
+})
+
+test('should preserve a legacy workspace and its ordered pigments when the database restarts', async () => {
+  // Given
+  const directory = await mkdtemp(join(tmpdir(), 'mondri-identity-'))
+  const database = join(directory, 'mondri.sqlite')
+  const legacy = new DatabaseSync(database)
+  legacy.exec(`
+    CREATE TABLE workspaces (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, brief TEXT NOT NULL DEFAULT ''
+    ) STRICT;
+    INSERT INTO workspaces VALUES ('legacy', 'Existing workspace', 'Project brief');
+  `)
+  legacy.close()
+  let api = await openServer(database)
+
+  try {
+    const { body: original } = await api.request('/workspaces')
+    assert.deepEqual(original, [{ id: 'legacy', name: 'Existing workspace', brief: 'Project brief', boards: [] }])
+    const pigments = ['yellow', 'red']
+    assert.deepEqual(await api.request('/workspaces/legacy', 'PATCH', { pigments }), {
+      status: 200, body: { pigments },
+    })
+
+    // When
+    await api.close()
+    api = await openServer(database)
+
+    // Then
+    const { body: restored } = await api.request('/workspaces')
+    assert.deepEqual(restored, [{ ...original[0], pigments }])
+  } finally {
+    await api.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('should keep the saved identity when a workspace update includes invalid pigments', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Project' })
+    const path = `/workspaces/${workspace.id}`
+    await api.request(path, 'PATCH', { pigments: ['red'] })
+
+    // When
+    const invalid = await Promise.all([[], ['yellow', 'yellow'], ['green']].map(pigments =>
+      api.request(path, 'PATCH', { pigments }),
+    ))
+
+    // Then
+    assert.deepEqual(invalid.map(result => result.status), [400, 400, 400])
+    const { body: catalog } = await api.request('/workspaces')
+    assert.deepEqual(catalog[0].pigments, ['red'])
   } finally {
     await api.close()
   }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Search } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
+import WorkspaceIdentityEditor from './WorkspaceIdentityEditor.vue'
+import type { WorkspacePigment } from './workspaceIdentity'
 import { findEntries } from './finder'
 import type { FinderResult } from './finder'
 import type { WorkspaceEntry, DialogMode, Workspace } from './workspaceTypes'
@@ -12,6 +14,7 @@ const titles: Record<DialogMode, string> = {
   brief: 'Workspace brief',
   instructions: 'Board instructions',
   delete: 'Confirm deletion',
+  identity: 'Liquid Identity',
 }
 const props = defineProps<{
   mode: DialogMode
@@ -19,10 +22,18 @@ const props = defineProps<{
   currentText: string
   workspaceName?: string
   deletion?: WorkspaceEntry
+  identityPigments?: readonly WorkspacePigment[]
+  identitySeed?: string
   busy: boolean
   error: string
 }>()
-const emit = defineEmits<{ close: []; submit: [text: string]; open: [result: FinderResult]; confirmDelete: [] }>()
+const emit = defineEmits<{
+  close: []
+  submit: [text: string]
+  open: [result: FinderResult]
+  confirmDelete: []
+  saveIdentity: [pigments: readonly WorkspacePigment[]]
+}>()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const field = useTemplateRef<HTMLElement>('field')
@@ -31,6 +42,7 @@ const text = ref(props.currentText)
 const highlighted = ref(0)
 const title = computed(() => {
   if (props.deletion) return `Delete ${props.deletion.kind}?`
+  if (props.mode === 'identity' && props.workspaceName) return `Liquid Identity for ${props.workspaceName}`
   if (props.mode === 'board' && props.workspaceName) return `New board in ${props.workspaceName}`
   return titles[props.mode]
 })
@@ -93,7 +105,15 @@ onBeforeUnmount(() => dialog.value?.close())
     <h2 :id="id">
       {{ title }}
     </h2>
-    <template v-if="deletion">
+    <WorkspaceIdentityEditor
+      v-if="mode === 'identity'"
+      :pigments="identityPigments"
+      :seed="identitySeed ?? ''"
+      :busy="busy"
+      @close="close"
+      @save="emit('saveIdentity', $event)"
+    />
+    <template v-else-if="deletion">
       <p :id="id + '-description'">
         <template v-if="deletion.kind === 'workspace'">
           Permanently delete “{{ deletion.entry.name }}” and its

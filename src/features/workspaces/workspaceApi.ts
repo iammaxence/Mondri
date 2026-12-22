@@ -1,4 +1,5 @@
 import type { BoardScene } from '../../shared/boardScene'
+import type { WorkspacePigment } from './workspaceIdentity'
 import type { Board, BoardSummary, Workspace } from './workspaceTypes'
 
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
@@ -26,6 +27,8 @@ export const workspaceApi = {
   board: (id: string) => request<Board>(`/boards/${id}`),
   save: (id: string, revision: number, scene: BoardScene) =>
     request<{ revision: number }>(`/boards/${id}/scene`, 'PUT', { revision, scene }),
+  setIdentity: (id: string, pigments: readonly WorkspacePigment[]) =>
+    request<{ pigments: readonly WorkspacePigment[] }>(`/workspaces/${id}`, 'PATCH', { pigments }),
   setBrief: (id: string, brief: string) => request(`/workspaces/${id}`, 'PATCH', { brief }),
   setInstructions: (id: string, instructions: string) =>
     request(`/boards/${id}`, 'PATCH', { instructions }),

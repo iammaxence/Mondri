@@ -1,0 +1,12 @@
+@mixin identity {
+  --workspace-accent: var(--workspace-pigment-primary);
+  --workspace-selection-background: var(--color-selection);
+  --workspace-selection-foreground: var(--color-text-primary);
+  --workspace-indicator-color: var(--color-text-secondary);
+
+  @supports (color: color-mix(in srgb, red, blue)) {
+    --workspace-selection-background: color-mix(in srgb, var(--workspace-accent) 11%, var(--color-surface-raised));
+    --workspace-selection-foreground: color-mix(in srgb, var(--workspace-accent) 20%, var(--color-text-primary));
+    --workspace-indicator-color: color-mix(in srgb, var(--workspace-accent) 58%, var(--color-text-primary));
+  }
+}

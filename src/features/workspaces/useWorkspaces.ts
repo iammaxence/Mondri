@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { BoardScene } from '../../shared/boardScene'
 import { workspaceApi } from './workspaceApi'
+import type { WorkspacePigment } from './workspaceIdentity'
 import type { Board, BoardSummary, WorkspaceEntry, Workspace } from './workspaceTypes'
 
 type Recent = { workspaceId?: string; boards: Record<string, string> }
@@ -209,6 +210,13 @@ export function useWorkspaces() {
     }, false)
   }
 
+  function updateIdentity(workspaceId: string, pigments: readonly WorkspacePigment[]) {
+    return navigate(async () => {
+      const updated = await workspaceApi.setIdentity(workspaceId, pigments)
+      updateWorkspace(workspaceId, workspace => ({ ...workspace, pigments: updated.pigments }))
+    }, false)
+  }
+
   async function updateContext(kind: 'brief' | 'instructions', text: string) {
     const board = activeBoard.value
     if (!board) return false
@@ -229,6 +237,6 @@ export function useWorkspaces() {
 
   return {
     catalog, activeWorkspace, activeBoard, loading, switching, error, saveError,
-    initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, renameEntry, deleteEntry, editBoard, flush,
+    initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, updateIdentity, renameEntry, deleteEntry, editBoard, flush,
   }
 }
