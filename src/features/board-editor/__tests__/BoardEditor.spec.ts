@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import BoardEditor from '../BoardEditor.vue'
-import { stubCanvasResizeObserver } from '../../../../tests/fixtures/boardCanvas'
+import { stubCanvasResizeObserver, stubPointerCapture } from '../../../../tests/fixtures/boardCanvas'
 
 vi.mock('konva', async () => (await import('../../../../tests/fixtures/boardCanvas')).konvaMock)
 
@@ -57,10 +57,7 @@ function mountEditor(initialOffset = { x: 0, y: 0 }) {
   const app = createApp(BoardEditor, { initialOffset, onViewportMove, onEdit })
   app.mount(container)
   const canvas = container.querySelector<HTMLElement>('[aria-label="Board canvas"]')!
-  const captured = new Set<number>()
-  canvas.setPointerCapture = pointerId => { captured.add(pointerId) }
-  canvas.hasPointerCapture = pointerId => captured.has(pointerId)
-  canvas.releasePointerCapture = pointerId => { captured.delete(pointerId) }
+  stubPointerCapture(canvas)
 
   return {
     canvas,

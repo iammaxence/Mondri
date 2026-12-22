@@ -1,0 +1,79 @@
+import Konva from 'konva'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { applyShapeBounds, applyStroke, createShapeNode, createStrokeNode, readShapeBounds, readStroke } from '../shapeRenderer'
+import type { BoardShape, BoardStroke } from '../../../shared/boardScene'
+import { stubKonvaDrawing } from '../../../../tests/fixtures/konvaDrawing'
+
+beforeEach(stubKonvaDrawing)
+afterEach(() => vi.restoreAllMocks())
+
+const stroke: BoardStroke = {
+  id: 'pencil', kind: 'stroke', x: 10, y: -12, color: '#2047d6', strokeWidth: 4, rotation: 30,
+  points: [{ x: 0, y: 0 }, { x: -8, y: 12 }],
+}
+
+describe('Shape rendering', () => {
+  it('should restore rectangle geometry and angle when rendering saved bounds', () => {
+    // Given
+    const shape: BoardShape = { id: 'rect', kind: 'rectangle', x: 12, y: -8, width: 100, height: 65, rotation: 45 }
+
+    // When
+    const node = createShapeNode(shape)
+
+    // Then
+    expect(node).toBeInstanceOf(Konva.Rect)
+    expect(node.id()).toBe('rect')
+    expect(node.rotation()).toBe(45)
+    expect(readShapeBounds(node)).toEqual({ x: 12, y: -8, width: 100, height: 65 })
+  })
+
+  it('should preserve a circle and its center when its scaled dimensions are baked into the node', () => {
+    // Given
+    const node = new Konva.Circle({ x: 60, y: 30, radius: 10, scaleX: 2, scaleY: 2 })
+
+    // When
+    const bounds = readShapeBounds(node)
+    applyShapeBounds(node, bounds)
+
+    // Then
+    expect(bounds).toEqual({ x: 40, y: 10, width: 40, height: 40 })
+    expect(node.position()).toEqual({ x: 60, y: 30 })
+    expect(node.radius()).toBe(20)
+    expect(node.scale()).toEqual({ x: 1, y: 1 })
+  })
+
+  it('should preserve the drawn angle and scale the points and thickness when baking a stroke transform', () => {
+    // Given
+    const node = createStrokeNode(stroke)
+    node.position({ x: 22, y: 18 })
+    node.scale({ x: 1.5, y: 1.5 })
+    node.rotation(60)
+
+    // When
+    const updated = readStroke(node, stroke)
+    applyStroke(node, updated)
+
+    // Then
+    expect(updated).toEqual({
+      ...stroke, x: 22, y: 18, rotation: 60, strokeWidth: 6,
+      points: [{ x: 0, y: 0 }, { x: -12, y: 18 }],
+    })
+    expect((node as Konva.Line).points()).toEqual([0, 0, -12, 18])
+    expect(node.scale()).toEqual({ x: 1, y: 1 })
+  })
+
+  it('should render a single-point stroke as a colored dot when loading the scene', () => {
+    // Given
+    const dot: BoardStroke = { ...stroke, rotation: 90, points: [{ x: 2, y: 5 }] }
+
+    // When
+    const node = createStrokeNode(dot) as Konva.Circle
+
+    // Then
+    expect(node).toBeInstanceOf(Konva.Circle)
+    expect(node.x()).toBeCloseTo(5)
+    expect(node.y()).toBeCloseTo(-10)
+    expect(node.radius()).toBe(2)
+    expect(node.fill()).toBe(stroke.color)
+  })
+})

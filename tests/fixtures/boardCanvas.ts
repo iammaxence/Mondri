@@ -88,3 +88,10 @@ export function stubCanvasResizeObserver() {
     restore: () => vi.unstubAllGlobals(),
   }
 }
+
+export function stubPointerCapture(host: HTMLElement) {
+  const captured = new Set<number>()
+  host.setPointerCapture = pointerId => { captured.add(pointerId) }
+  host.hasPointerCapture = pointerId => captured.has(pointerId)
+  host.releasePointerCapture = pointerId => { captured.delete(pointerId) }
+}

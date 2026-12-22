@@ -13,6 +13,7 @@ For an initialization test, use **Given** and **Then**. Mounting the component o
 ## Behavior
 
 - Cover one behavior per test. Name every test `should <expected behavior> when <condition or action>` so developers can understand what the source file should do by reading the tests. For initialization tests, use the initialization condition in the `when` clause.
+- Add colocated unit tests for TypeScript modules that contain runtime behavior. Call the module's public functions directly to verify their results and edge cases. Stub dependencies at boundaries such as network requests or canvas drawing. Type-only modules are checked by TypeScript.
 - When testing a UI action, find the relevant DOM element and perform the action through it, such as clicking a button or dispatching an input event. This exercises the connection between the rendered element and its handler.
 - When a mock or stub is needed across tests, put a reusable fixture in `tests/fixtures/`. Import it where needed and provide fresh state for each test to avoid coupling tests.
 

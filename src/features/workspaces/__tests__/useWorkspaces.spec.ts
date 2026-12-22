@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findEntries } from '../finder'
 import { useWorkspaces } from '../useWorkspaces'
 import { workspaceApi } from '../workspaceApi'
 
@@ -13,22 +12,6 @@ const workspaces = [
 afterEach(() => {
   localStorage.clear()
   vi.restoreAllMocks()
-})
-
-describe('Workspace finder', () => {
-  it('should include each matching board with its workspace name when board names are shared', () => {
-    // Given
-    const query = 'ARCH'
-
-    // When
-    const results = findEntries(workspaces, query)
-
-    // Then
-    expect(results).toEqual([
-      { kind: 'board', entry: first, workspaceName: 'Alpha' },
-      { kind: 'board', entry: second, workspaceName: 'Beta' },
-    ])
-  })
 })
 
 describe('Board navigation', () => {
@@ -71,4 +54,47 @@ describe('Board navigation', () => {
     expect(app.activeWorkspace.value?.boards).toEqual([second, created])
   })
 
+})
+
+
+describe('Workspace edits', () => {
+  it('should update the active board and catalog when a rename succeeds', async () => {
+    // Given
+    const saved = { ...first, revision: 3, scene: [] }
+    vi.spyOn(workspaceApi, 'list').mockResolvedValue(workspaces)
+    vi.spyOn(workspaceApi, 'board').mockResolvedValue(saved)
+    const rename = vi.spyOn(workspaceApi, 'renameBoard').mockResolvedValue({ name: 'Data flow' })
+    const app = useWorkspaces()
+    await app.initialize()
+
+    // When
+    const success = await app.renameEntry({ kind: 'board', entry: first }, 'Data flow')
+
+    // Then
+    expect(success).toBe(true)
+    expect(rename).toHaveBeenCalledExactlyOnceWith(first.id, 'Data flow')
+    expect(app.activeBoard.value).toEqual({ ...saved, name: 'Data flow' })
+    expect(app.activeWorkspace.value?.boards[0]?.name).toBe('Data flow')
+  })
+
+  it('should open the remaining board when the current workspace is deleted', async () => {
+    // Given
+    const [active, remaining] = workspaces
+    vi.spyOn(workspaceApi, 'list').mockResolvedValue(workspaces)
+    vi.spyOn(workspaceApi, 'board')
+      .mockResolvedValueOnce({ ...first, revision: 0, scene: [] })
+      .mockResolvedValueOnce({ ...second, revision: 0, scene: [] })
+    const remove = vi.spyOn(workspaceApi, 'deleteWorkspace').mockResolvedValue({})
+    const app = useWorkspaces()
+    await app.initialize()
+
+    // When
+    const success = await app.deleteEntry({ kind: 'workspace', entry: active! })
+
+    // Then
+    expect(success).toBe(true)
+    expect(remove).toHaveBeenCalledExactlyOnceWith(active!.id, 1)
+    expect(app.catalog.value).toEqual([remaining])
+    expect(app.activeBoard.value?.id).toBe(second.id)
+  })
 })

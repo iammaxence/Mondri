@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createShape } from '../shapes'
+import { createShape, shapeKindForShortcut } from '../shapes'
 
 describe('createShape', () => {
   it.each([
@@ -14,5 +14,22 @@ describe('createShape', () => {
 
     // Then
     expect(shape).toEqual({ id: 'element-id', kind, x: center.x - width / 2, y: center.y - height / 2, width, height })
+  })
+})
+
+describe('Shape shortcuts', () => {
+  it.each([
+    { key: 'r', kind: 'rectangle' },
+    { key: 'O', kind: 'circle' },
+    { key: 'Delete', kind: undefined },
+  ])('should resolve to $kind when the key is $key', ({ key, kind }) => {
+    // Given
+    const shortcut = key
+
+    // When
+    const resolved = shapeKindForShortcut(shortcut)
+
+    // Then
+    expect(resolved).toBe(kind)
   })
 })
