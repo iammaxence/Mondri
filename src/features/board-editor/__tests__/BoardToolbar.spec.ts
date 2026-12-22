@@ -8,7 +8,7 @@ function mountToolbar(selectActive = true) {
   const viewport = document.createElement('div')
   const chooseShape = vi.fn()
   const chooseSelect = vi.fn()
-  const app = createApp(BoardToolbar, { selectActive, onChooseShape: chooseShape, onChooseSelect: chooseSelect })
+  const app = createApp(BoardToolbar, { selectActive, panActive: false, onChooseShape: chooseShape, onChooseSelect: chooseSelect })
   app.mount(viewport)
   const toolbar = viewport.querySelector<HTMLDivElement>('[aria-label="Board toolbar"]')!
   Object.defineProperties(toolbar, {
@@ -43,7 +43,7 @@ describe('BoardToolbar', () => {
       expect(tools.map(tool => tool.getAttribute('aria-label'))).toEqual(['Select', 'Shapes', 'Text', 'Pan'])
       expect(tools.every(tool => tool.querySelector('svg'))).toBe(true)
       expect(tools.filter(tool => tool.hasAttribute('disabled')).map(tool => tool.getAttribute('aria-label')))
-        .toEqual(['Text', 'Pan'])
+        .toEqual(['Text'])
       expect(tools[0]?.getAttribute('aria-pressed')).toBe('true')
     } finally {
       cleanup()

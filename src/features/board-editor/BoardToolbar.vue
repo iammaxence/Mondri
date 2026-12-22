@@ -6,13 +6,9 @@ import { shapeDefinitions, shapeKinds } from './shapes'
 import type { Point, ShapeKind } from './shapes'
 type Drag = Readonly<{ pointerId: number; start: Point; origin: Point }>
 
-const tools = [
-  { label: 'Text', icon: Type },
-  { label: 'Pan', icon: Hand },
-]
 const shapeIcons = { rectangle: Square, circle: Circle } satisfies Record<ShapeKind, unknown>
-defineProps<{ selectActive: boolean }>()
-const emit = defineEmits<{ chooseSelect: []; chooseShape: [kind: ShapeKind] }>()
+defineProps<{ selectActive: boolean; panActive: boolean }>()
+const emit = defineEmits<{ chooseSelect: []; choosePan: []; chooseShape: [kind: ShapeKind] }>()
 const keyOffsets: Partial<Record<string, Point>> = {
   ArrowLeft: { x: -10, y: 0 },
   ArrowRight: { x: 10, y: 0 },
@@ -87,6 +83,11 @@ async function togglePicker() {
 function chooseSelect() {
   closePicker()
   emit('chooseSelect')
+}
+
+function choosePan() {
+  closePicker()
+  emit('choosePan')
 }
 
 function chooseShape(kind: ShapeKind) {
@@ -210,7 +211,7 @@ onUnmounted(() => {
         aria-label="Shapes"
         title="Shapes"
         :aria-expanded="pickerOpen"
-        :aria-pressed="!selectActive"
+        :aria-pressed="!selectActive && !panActive"
         :aria-controls="pickerOpen ? pickerId : undefined"
         @click="togglePicker"
       >
@@ -220,15 +221,24 @@ onUnmounted(() => {
         />
       </button>
       <button
-        v-for="tool in tools"
-        :key="tool.label"
         type="button"
-        :aria-label="tool.label"
-        :title="tool.label"
+        aria-label="Text"
+        title="Text"
         disabled
       >
-        <component
-          :is="tool.icon"
+        <Type
+          :size="19"
+          aria-hidden="true"
+        />
+      </button>
+      <button
+        type="button"
+        aria-label="Pan"
+        title="Pan"
+        :aria-pressed="panActive"
+        @click="choosePan"
+      >
+        <Hand
           :size="19"
           aria-hidden="true"
         />

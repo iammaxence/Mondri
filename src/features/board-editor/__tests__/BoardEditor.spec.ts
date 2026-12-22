@@ -48,23 +48,131 @@ describe('BoardEditor', () => {
   })
 })
 
-describe('Shape shortcuts', () => {
-  function mountEditor() {
-    stubCanvasResizeObserver()
-    const container = document.createElement('div')
-    document.body.append(container)
-    const app = createApp(BoardEditor)
-    app.mount(container)
-    const canvas = container.querySelector('[aria-label="Board canvas"]')!
-    return {
-      canvas,
-      cleanup() {
-        app.unmount()
-        container.remove()
-      },
-    }
-  }
+function mountEditor(initialOffset = { x: 0, y: 0 }) {
+  const observer = stubCanvasResizeObserver()
+  const container = document.createElement('div')
+  document.body.append(container)
+  const onViewportMove = vi.fn()
+  const onEdit = vi.fn()
+  const app = createApp(BoardEditor, { initialOffset, onViewportMove, onEdit })
+  app.mount(container)
+  const canvas = container.querySelector<HTMLElement>('[aria-label="Board canvas"]')!
+  const captured = new Set<number>()
+  canvas.setPointerCapture = pointerId => { captured.add(pointerId) }
+  canvas.hasPointerCapture = pointerId => captured.has(pointerId)
+  canvas.releasePointerCapture = pointerId => { captured.delete(pointerId) }
 
+  return {
+    canvas,
+    container,
+    resize: (width: number, height: number) => observer.resize(canvas, width, height),
+    onViewportMove,
+    onEdit,
+    selectTool(label: string) {
+      container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click()
+    },
+    toolPressed(label: string) {
+      return container.querySelector(`[aria-label="${label}"]`)?.getAttribute('aria-pressed')
+    },
+    cleanup() {
+      app.unmount()
+      container.remove()
+    },
+  }
+}
+
+function sendPointer(canvas: HTMLElement, type: string, clientX: number, clientY: number) {
+  canvas.querySelector('canvas')!.dispatchEvent(new PointerEvent(type, {
+    bubbles: true,
+    pointerId: 1,
+    clientX,
+    clientY,
+  }))
+}
+
+describe('Canvas panning', () => {
+  it('should activate the grab cursor when the Pan tool is clicked', async () => {
+    // Given
+    const editor = mountEditor()
+
+    try {
+      // When
+      editor.selectTool('Pan')
+      await nextTick()
+
+      // Then
+      expect(editor.toolPressed('Pan')).toBe('true')
+      expect(editor.toolPressed('Select')).toBe('false')
+      expect(editor.toolPressed('Shapes')).toBe('false')
+      expect(editor.canvas.classList.contains('is-panning')).toBe(true)
+    } finally {
+      editor.cleanup()
+    }
+  })
+
+  it('should move the view without editing the board when the canvas is dragged with Pan', () => {
+    // Given
+    const { canvas, selectTool, onViewportMove, onEdit, cleanup } = mountEditor({ x: 40, y: 10 })
+    selectTool('Pan')
+
+    try {
+      // When
+      sendPointer(canvas, 'pointerdown', 70, 50)
+      sendPointer(canvas, 'pointermove', 20, 120)
+      sendPointer(canvas, 'pointerup', 20, 120)
+
+      // Then
+      expect(onViewportMove).toHaveBeenCalledExactlyOnceWith({ x: -10, y: 80 })
+      expect(onEdit).not.toHaveBeenCalled()
+      expect(canvas.hasPointerCapture(1)).toBe(false)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('should stop moving the view when the captured pointer is cancelled', async () => {
+    // Given
+    const { canvas, selectTool, onViewportMove, cleanup } = mountEditor()
+    selectTool('Pan')
+    sendPointer(canvas, 'pointerdown', 70, 50)
+    await nextTick()
+    expect(canvas.classList.contains('is-dragging')).toBe(true)
+
+    try {
+      // When
+      sendPointer(canvas, 'pointercancel', 70, 50)
+      sendPointer(canvas, 'pointermove', 20, 120)
+      await nextTick()
+
+      // Then
+      expect(onViewportMove).not.toHaveBeenCalled()
+      expect(canvas.classList.contains('is-dragging')).toBe(false)
+      expect(canvas.hasPointerCapture(1)).toBe(false)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('should pan along both axes when scrolling over the canvas in Select mode', () => {
+    // Given
+    const editor = mountEditor()
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 35, deltaY: -60 })
+
+    try {
+      // When
+      editor.canvas.querySelector('canvas')!.dispatchEvent(wheel)
+
+      // Then
+      expect(wheel.defaultPrevented).toBe(true)
+      expect(editor.onViewportMove).toHaveBeenCalledExactlyOnceWith({ x: -35, y: 60 })
+      expect(editor.toolPressed('Select')).toBe('true')
+    } finally {
+      editor.cleanup()
+    }
+  })
+})
+
+describe('Shape shortcuts', () => {
   it.each(['r', 'o'])('should enter shape placement when %s is pressed on the board', async (key) => {
     // Given
     const { canvas, cleanup } = mountEditor()
@@ -99,6 +207,29 @@ describe('Shape shortcuts', () => {
       expect(document.activeElement).toBe(input)
     } finally {
       cleanup()
+    }
+  })
+})
+
+describe('Board minimap', () => {
+  it('should move the minimap outline when scrolling pans the board', async () => {
+    // Given
+    const editor = mountEditor()
+    editor.resize(840, 520)
+    await nextTick()
+    const outline = editor.container.querySelector<HTMLElement>('.minimap-viewport')!
+    const original = outline.style.left
+
+    try {
+      // When
+      editor.canvas.dispatchEvent(new WheelEvent('wheel', { deltaX: 280, cancelable: true }))
+      await nextTick()
+
+      // Then
+      expect(Number.parseFloat(outline.style.left)).toBeGreaterThan(Number.parseFloat(original))
+      expect(editor.onEdit).not.toHaveBeenCalled()
+    } finally {
+      editor.cleanup()
     }
   })
 })

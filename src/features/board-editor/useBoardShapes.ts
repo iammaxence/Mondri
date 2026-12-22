@@ -1,5 +1,6 @@
 import Konva from 'konva'
 import { computed, ref, shallowRef, watch } from 'vue'
+import type { Ref } from 'vue'
 import { applyShapeBounds, createShapeNode, readShapeBounds } from './shapeRenderer'
 import { createShape, minimumShapeSize } from './shapes'
 import type { BoardShape, Point, ShapeKind } from './shapes'
@@ -7,7 +8,11 @@ import type { BoardShape, Point, ShapeKind } from './shapes'
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const rectangleAnchors = [...corners, 'middle-left', 'middle-right', 'top-center', 'bottom-center']
 
-export function useBoardShapes(initialShapes: readonly BoardShape[], onEdit: (shapes: readonly BoardShape[]) => void) {
+export function useBoardShapes(
+  initialShapes: readonly BoardShape[],
+  isPanning: Readonly<Ref<boolean>>,
+  onEdit: (shapes: readonly BoardShape[]) => void,
+) {
   const pendingShape = ref<ShapeKind>()
   const isPlacingShape = computed(() => pendingShape.value !== undefined)
   const shapeMenuPosition = shallowRef<Point>()
@@ -15,8 +20,17 @@ export function useBoardShapes(initialShapes: readonly BoardShape[], onEdit: (sh
   const nodes = new Map<string, Konva.Shape>()
   let transformer: Konva.Transformer | undefined
 
-  watch(pendingShape, (kind) => {
-    nodes.forEach(node => node.draggable(!kind))
+  const canDragShapes = computed(() => !isPanning.value && !isPlacingShape.value)
+  watch(canDragShapes, (enabled) => {
+    nodes.forEach(node => node.draggable(enabled))
+  }, { flush: 'sync' })
+
+  watch(isPanning, (active) => {
+    if (!active) return
+
+    cancelShapePlacement()
+    closeShapeMenu()
+    transformer?.nodes([])
   }, { flush: 'sync' })
 
   function prepareShape(kind: ShapeKind) {
@@ -87,7 +101,7 @@ export function useBoardShapes(initialShapes: readonly BoardShape[], onEdit: (sh
         onEdit(shapes.value)
       })
       nodes.set(shape.id, node)
-      node.draggable(!pendingShape.value)
+      node.draggable(canDragShapes.value)
       layer.add(node)
       return node
     }
@@ -95,6 +109,11 @@ export function useBoardShapes(initialShapes: readonly BoardShape[], onEdit: (sh
     shapes.value.forEach(addShapeNode)
 
     canvas.on('contextmenu', (event) => {
+      if (isPanning.value) {
+        event.evt.preventDefault()
+        return
+      }
+
       const node = nodes.get(event.target.id())
       const point = canvas.getPointerPosition()
       if (!node || !point) {
@@ -109,7 +128,7 @@ export function useBoardShapes(initialShapes: readonly BoardShape[], onEdit: (sh
     })
 
     canvas.on('pointerdown', (event) => {
-      if (event.evt.button !== 0 || (transformer && event.target.getParent() === transformer)) return
+      if (isPanning.value || event.evt.button !== 0 || (transformer && event.target.getParent() === transformer)) return
 
       const nodeAtPointer = nodes.get(event.target.id())
       if (nodeAtPointer) {
@@ -124,7 +143,7 @@ export function useBoardShapes(initialShapes: readonly BoardShape[], onEdit: (sh
         return
       }
 
-      const point = canvas.getPointerPosition()
+      const point = layer.getRelativePointerPosition()
       if (!point) return
       const shape = createShape(kind, crypto.randomUUID(), point)
       shapes.value = [...shapes.value, shape]
@@ -133,9 +152,12 @@ export function useBoardShapes(initialShapes: readonly BoardShape[], onEdit: (sh
       pendingShape.value = undefined
       select(node)
     })
+
+    return layer
   }
 
   return {
+    scene: computed(() => shapes.value),
     isPlacingShape,
     prepareShape,
     cancelShapePlacement,

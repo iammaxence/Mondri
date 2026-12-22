@@ -35,7 +35,11 @@ class Stage {
   }
 }
 
-export const konvaMock = { default: { Stage, Layer: class {} } }
+class Layer {
+  position() {}
+}
+
+export const konvaMock = { default: { Stage, Layer } }
 
 export function stubCanvasResizeObserver() {
   const observers = new Map<Element, { resize: () => void; disconnect: () => void }>()
