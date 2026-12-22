@@ -19,6 +19,8 @@ export const workspaceApi = {
   createWorkspace: (name: string) => request<Workspace>('/workspaces', 'POST', { name }),
   createBoard: (workspaceId: string, name: string) =>
     request<BoardSummary>(`/workspaces/${workspaceId}/boards`, 'POST', { name }),
+  renameWorkspace: (id: string, name: string) => request<{ name: string }>(`/workspaces/${id}`, 'PATCH', { name }),
+  renameBoard: (id: string, name: string) => request<{ name: string }>(`/boards/${id}`, 'PATCH', { name }),
   deleteWorkspace: (id: string, boardCount: number) => request(`/workspaces/${id}`, 'DELETE', { boardCount }),
   deleteBoard: (id: string) => request(`/boards/${id}`, 'DELETE'),
   board: (id: string) => request<Board>(`/boards/${id}`),

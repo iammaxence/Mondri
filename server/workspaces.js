@@ -110,6 +110,8 @@ export function createWorkspaceServer(filename) {
   const countWorkspaceBoards = db.prepare('SELECT count(*) AS count FROM boards WHERE workspace_id = ?')
   const deleteWorkspaceBoards = db.prepare('DELETE FROM boards WHERE workspace_id = ?')
   const deleteWorkspace = db.prepare('DELETE FROM workspaces WHERE id = ?')
+  const setWorkspaceName = db.prepare('UPDATE workspaces SET name = ? WHERE id = ?')
+  const setBoardName = db.prepare('UPDATE boards SET name = ? WHERE id = ?')
   const setBrief = db.prepare('UPDATE workspaces SET brief = ? WHERE id = ?')
   const setInstructions = db.prepare('UPDATE boards SET instructions = ? WHERE id = ?')
   const setScene = db.prepare('UPDATE boards SET revision = revision + 1, scene = ? WHERE id = ? AND revision = ?')
@@ -154,7 +156,13 @@ export function createWorkspaceServer(filename) {
       return [201, board]
     }
     if (workspaceRoute && method === 'PATCH' && !workspaceRoute[2]) {
-      const brief = textFrom((await jsonBody(request)).brief)
+      const patch = await jsonBody(request)
+      if (Object.hasOwn(patch, 'name')) {
+        const name = nameFrom(patch.name)
+        if (!setWorkspaceName.run(name, workspaceRoute[1]).changes) throw new RequestError(404, 'Workspace not found.')
+        return [200, { name }]
+      }
+      const brief = textFrom(patch.brief)
       if (!setBrief.run(brief, workspaceRoute[1]).changes) throw new RequestError(404, 'Workspace not found.')
       return [200, { brief }]
     }
@@ -190,7 +198,13 @@ export function createWorkspaceServer(filename) {
       return [200, { ...board, scene: JSON.parse(board.scene) }]
     }
     if (boardRoute && method === 'PATCH' && !boardRoute[2]) {
-      const instructions = textFrom((await jsonBody(request)).instructions)
+      const patch = await jsonBody(request)
+      if (Object.hasOwn(patch, 'name')) {
+        const name = nameFrom(patch.name)
+        if (!setBoardName.run(name, boardRoute[1]).changes) throw new RequestError(404, 'Board not found.')
+        return [200, { name }]
+      }
+      const instructions = textFrom(patch.instructions)
       if (!setInstructions.run(instructions, boardRoute[1]).changes) throw new RequestError(404, 'Board not found.')
       return [200, { instructions }]
     }

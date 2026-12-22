@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import { findEntries } from './finder'
 import type { FinderResult } from './finder'
-import type { DeleteTarget, DialogMode, Workspace } from './workspaceTypes'
+import type { WorkspaceEntry, DialogMode, Workspace } from './workspaceTypes'
 
 const titles: Record<DialogMode, string> = {
   workspace: 'New workspace',
@@ -17,7 +17,7 @@ const props = defineProps<{
   workspaces: readonly Workspace[]
   currentText: string
   workspaceName?: string
-  deletion?: DeleteTarget
+  deletion?: WorkspaceEntry
   busy: boolean
   error: string
 }>()

@@ -142,3 +142,34 @@ test('should remove all of a workspace’s boards when deletion is confirmed wit
     await api.close()
   }
 })
+
+test('should preserve board content and revision when renaming a board and its workspace', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Before' })
+    const workspacePath = `/workspaces/${workspace.id}`
+    const boardPath = `/boards/${workspace.boards[0].id}`
+    const scene = [{ id: 'shape', kind: 'rectangle', x: 10, y: 20, width: 144, height: 96 }]
+    await api.request(workspacePath, 'PATCH', { brief: 'Workspace context' })
+    await api.request(boardPath, 'PATCH', { instructions: 'Board context' })
+    await api.request(boardPath + '/scene', 'PUT', { revision: 0, scene })
+
+    // When
+    await api.request(workspacePath, 'PATCH', { name: 'After' })
+    await api.request(boardPath, 'PATCH', { name: 'Data flow' })
+
+    // Then
+    const { body: board } = await api.request(boardPath)
+    assert.equal(board.name, 'Data flow')
+    assert.equal(board.revision, 1)
+    assert.equal(board.instructions, 'Board context')
+    assert.deepEqual(board.scene, scene)
+    const { body: catalog } = await api.request('/workspaces')
+    assert.equal(catalog[0].name, 'After')
+    assert.equal(catalog[0].brief, 'Workspace context')
+    assert.equal(catalog[0].boards[0].name, 'Data flow')
+  } finally {
+    await api.close()
+  }
+})

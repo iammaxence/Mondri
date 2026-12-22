@@ -4,17 +4,17 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { BoardEditor, defaultPencilStyle } from '../features/board-editor'
 import type { BoardOffset } from '../features/board-editor'
 import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces } from '../features/workspaces'
-import type { DeleteTarget, DialogMode, FinderResult } from '../features/workspaces'
+import type { WorkspaceEntry, DialogMode, FinderResult } from '../features/workspaces'
 
 const {
   catalog, activeWorkspace, activeBoard, loading, switching, error, saveError,
-  initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, deleteEntry, editBoard, flush,
+  initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, renameEntry, deleteEntry, editBoard, flush,
 } = useWorkspaces()
 const sidebarOpen = ref(true)
 const revealWorkspaceId = ref<string>()
 const pencilStyle = ref(defaultPencilStyle)
 const boardOffsets = new Map<string, BoardOffset>()
-const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string; deletion?: DeleteTarget }>()
+const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string; deletion?: WorkspaceEntry }>()
 
 const deletion = computed(() => {
   const target = dialog.value?.deletion
@@ -24,7 +24,7 @@ const deletion = computed(() => {
   return workspace ? { kind: 'workspace' as const, entry: workspace } : target
 })
 
-function requestDelete(target: DeleteTarget) {
+function requestDelete(target: WorkspaceEntry) {
   if (dialog.value || loading.value || switching.value) return
 
   error.value = ''
@@ -162,7 +162,6 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
     <div
       class="app-content"
       :class="{ 'has-sidebar': sidebarOpen && !loading }"
-      :inert="switching"
     >
       <WorkspaceSidebar
         v-if="sidebarOpen && !loading"
@@ -170,14 +169,18 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
         :workspace-id="activeWorkspace?.id"
         :board-id="activeBoard?.id"
         :reveal-workspace-id="revealWorkspaceId"
-        @board="openBoard"
+        :rename-entry="renameEntry"
+        @board="!dialog && openBoard($event)"
         @new-workspace="openDialog('workspace')"
         @new-board="openDialog('board', $event)"
         @brief="openDialog('brief')"
         @instructions="openDialog('instructions')"
         @request-delete="requestDelete"
       />
-      <main class="app-board">
+      <main
+        class="app-board"
+        :inert="switching"
+      >
         <BoardEditor
           v-if="activeBoard"
           :key="activeBoard.id"

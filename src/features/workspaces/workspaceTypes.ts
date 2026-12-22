@@ -5,6 +5,6 @@ export type Workspace = Readonly<{ id: string; name: string; brief: string; boar
 export type Board = BoardSummary & Readonly<{ revision: number; scene: BoardScene }>
 
 export type DialogMode = 'workspace' | 'board' | 'finder' | 'brief' | 'instructions' | 'delete'
-export type DeleteTarget =
+export type WorkspaceEntry =
   | { kind: 'workspace'; entry: Workspace }
   | { kind: 'board'; entry: BoardSummary }

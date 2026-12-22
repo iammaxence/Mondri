@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ChevronRight, Plus, Trash2 } from '@lucide/vue'
-import { ref, watch } from 'vue'
-import type { BoardSummary, DeleteTarget, Workspace } from './workspaceTypes'
+import { nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import type { BoardSummary, WorkspaceEntry, Workspace } from './workspaceTypes'
 
 const props = defineProps<{
   workspaces: readonly Workspace[]
   workspaceId?: string
   boardId?: string
   revealWorkspaceId?: string
+  renameEntry: (target: WorkspaceEntry, name: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{
   board: [board: BoardSummary]
@@ -15,10 +16,90 @@ const emit = defineEmits<{
   newBoard: [workspaceId: string]
   brief: []
   instructions: []
-  requestDelete: [target: DeleteTarget]
+  requestDelete: [target: WorkspaceEntry]
 }>()
 
 const expanded = ref(new Set<string>())
+const sidebar = useTemplateRef<HTMLElement>('sidebar')
+const renaming = shallowRef<WorkspaceEntry>()
+const nameDraft = ref('')
+const renameError = ref('')
+const savingName = ref(false)
+let rowClick: ReturnType<typeof setTimeout> | undefined
+
+function cancelRowClick() {
+  clearTimeout(rowClick)
+}
+
+function saveOnOutsideClick(event: MouseEvent) {
+  if (!renaming.value || !(event.target instanceof Node)) return
+
+  const form = sidebar.value?.querySelector<HTMLFormElement>('.rename-field')
+  if (form && !form.contains(event.target)) void saveRename(form, false)
+}
+
+onMounted(() => document.addEventListener('click', saveOnOutsideClick))
+onUnmounted(() => {
+  cancelRowClick()
+  document.removeEventListener('click', saveOnOutsideClick)
+})
+
+function activateRow(event: MouseEvent, action: () => void) {
+  cancelRowClick()
+  if (event.detail === 0) action()
+  if (event.detail === 1) rowClick = setTimeout(action, 250)
+}
+
+async function startRename(target: WorkspaceEntry) {
+  cancelRowClick()
+  if (savingName.value) return
+
+  renaming.value = target
+  nameDraft.value = target.entry.name
+  renameError.value = ''
+  await nextTick()
+  const input = sidebar.value?.querySelector<HTMLInputElement>('.name-input')
+  input?.focus()
+  input?.select()
+}
+
+async function endRename(row: HTMLElement | null, restoreFocus = true) {
+  renaming.value = undefined
+  if (!restoreFocus) return
+
+  await nextTick()
+  row?.querySelector<HTMLElement>('.entry-name')?.focus()
+}
+
+async function saveRename(form: HTMLFormElement, restoreFocus: boolean) {
+  const target = renaming.value
+  if (!target || savingName.value) return
+
+  const name = nameDraft.value.trim()
+  if (!name) {
+    renameError.value = 'Enter a name.'
+    return
+  }
+
+  const row = form.closest<HTMLElement>('.sidebar-row')
+  if (name === target.entry.name) {
+    await endRename(row, restoreFocus)
+    return
+  }
+
+  savingName.value = true
+  const saved = await props.renameEntry(target, name)
+  savingName.value = false
+  if (saved) await endRename(row, restoreFocus)
+}
+
+function submitRename(event: SubmitEvent) {
+  void saveRename(event.currentTarget as HTMLFormElement, true)
+}
+
+function cancelRename(event: KeyboardEvent) {
+  if (!savingName.value) void endRename((event.currentTarget as HTMLElement).closest<HTMLElement>('.sidebar-row'))
+}
 
 watch([() => props.workspaceId, () => props.boardId], ([workspaceId]) => {
   if (workspaceId) expanded.value.add(workspaceId)
@@ -35,7 +116,11 @@ function toggleWorkspace(id: string) {
 </script>
 
 <template>
-  <aside class="workspace-sidebar">
+  <aside
+    ref="sidebar"
+    class="workspace-sidebar"
+    @pointerdown.capture="cancelRowClick"
+  >
     <h2>Workspaces</h2>
     <nav
       aria-label="Workspaces"
@@ -48,13 +133,40 @@ function toggleWorkspace(id: string) {
           :key="workspace.id"
         >
           <div class="sidebar-row">
+            <form
+              v-if="renaming?.entry.id === workspace.id"
+              class="rename-field"
+              @submit.prevent="submitRename"
+              @keydown.esc.stop.prevent="cancelRename"
+            >
+              <input
+                v-model="nameDraft"
+                class="name-input"
+                aria-label="Workspace name"
+                :aria-invalid="!!renameError"
+                :readonly="savingName"
+                maxlength="120"
+                @input="renameError = ''"
+              >
+              <span
+                v-if="renameError"
+                role="alert"
+              >
+                {{ renameError }}
+              </span>
+            </form>
             <button
-              class="workspace-row"
+              v-else
+              class="workspace-row entry-name"
               :class="{ 'is-current': workspace.id === workspaceId }"
               type="button"
               :aria-expanded="expanded.has(workspace.id)"
               :aria-controls="expanded.has(workspace.id) ? 'boards-' + workspace.id : undefined"
-              @click="toggleWorkspace(workspace.id)"
+              title="Double-click to rename"
+              aria-keyshortcuts="F2"
+              @click="activateRow($event, () => toggleWorkspace(workspace.id))"
+              @dblclick.prevent="startRename({ kind: 'workspace', entry: workspace })"
+              @keydown.f2.prevent="startRename({ kind: 'workspace', entry: workspace })"
             >
               <ChevronRight
                 :size="15"
@@ -89,11 +201,40 @@ function toggleWorkspace(id: string) {
                 v-for="board in workspace.boards"
                 :key="board.id"
                 class="sidebar-row"
+                :class="{ 'is-current-board': board.id === boardId }"
               >
+                <form
+                  v-if="renaming?.entry.id === board.id"
+                  class="rename-field"
+                  @submit.prevent="submitRename"
+                  @keydown.esc.stop.prevent="cancelRename"
+                >
+                  <input
+                    v-model="nameDraft"
+                    class="name-input"
+                    aria-label="Board name"
+                    :aria-invalid="!!renameError"
+                    :readonly="savingName"
+                    maxlength="120"
+                    @input="renameError = ''"
+                  >
+                  <span
+                    v-if="renameError"
+                    role="alert"
+                  >
+                    {{ renameError }}
+                  </span>
+                </form>
                 <button
+                  v-else
+                  class="entry-name"
                   type="button"
                   :aria-current="board.id === boardId ? 'page' : undefined"
-                  @click="emit('board', board)"
+                  title="Double-click to rename"
+                  aria-keyshortcuts="F2"
+                  @click="activateRow($event, () => emit('board', board))"
+                  @dblclick.prevent="startRename({ kind: 'board', entry: board })"
+                  @keydown.f2.prevent="startRename({ kind: 'board', entry: board })"
                 >
                   {{ board.name }}
                 </button>
@@ -223,7 +364,7 @@ button {
     background: var(--color-paper);
   }
 
-  &:has(> [aria-current]) {
+  &.is-current-board {
     background: #e0eadb;
   }
 
@@ -236,6 +377,28 @@ button {
     opacity: 1;
     pointer-events: auto;
   }
+}
+
+.rename-field {
+  min-inline-size: 0;
+
+  span {
+    display: block;
+    padding-inline: 8px;
+    color: #a32e2e;
+    font-size: 0.75rem;
+  }
+}
+
+.name-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 6px 7px;
+  border: 1px solid #426b55;
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
 }
 
 .delete-action {

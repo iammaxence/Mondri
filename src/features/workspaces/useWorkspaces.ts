@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { BoardScene } from '../../shared/boardScene'
 import { workspaceApi } from './workspaceApi'
-import type { Board, BoardSummary, DeleteTarget, Workspace } from './workspaceTypes'
+import type { Board, BoardSummary, WorkspaceEntry, Workspace } from './workspaceTypes'
 
 type Recent = { workspaceId?: string; boards: Record<string, string> }
 const preferenceKey = 'mondri.recent'
@@ -145,7 +145,24 @@ export function useWorkspaces() {
     })
   }
 
-  function deleteEntry(target: DeleteTarget) {
+  function renameEntry(target: WorkspaceEntry, name: string) {
+    return navigate(async () => {
+      if (target.kind === 'workspace') {
+        const updated = await workspaceApi.renameWorkspace(target.entry.id, name)
+        updateWorkspace(target.entry.id, workspace => ({ ...workspace, name: updated.name }))
+      } else {
+        const { id, workspaceId } = target.entry
+        const updated = await workspaceApi.renameBoard(id, name)
+        updateWorkspace(workspaceId, workspace => ({
+          ...workspace,
+          boards: workspace.boards.map(board => board.id === id ? { ...board, name: updated.name } : board),
+        }))
+        if (activeBoard.value?.id === id) activeBoard.value = { ...activeBoard.value, name: updated.name }
+      }
+    }, false)
+  }
+
+  function deleteEntry(target: WorkspaceEntry) {
     return navigate(async () => {
       const board = activeBoard.value
       const removesActive = board && (target.kind === 'workspace'
@@ -212,6 +229,6 @@ export function useWorkspaces() {
 
   return {
     catalog, activeWorkspace, activeBoard, loading, switching, error, saveError,
-    initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, deleteEntry, editBoard, flush,
+    initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, renameEntry, deleteEntry, editBoard, flush,
   }
 }
