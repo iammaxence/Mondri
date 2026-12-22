@@ -1,17 +1,26 @@
 <script setup lang="ts">
 import { Circle, Grip, Hand, MousePointer2, Pencil, RotateCw, Shapes, Square, Type } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 
+import BoardTextSettings from './BoardTextSettings.vue'
+import { defaultTextStyle } from './boardText'
 import { defaultPencilStyle, pencilColors } from './pencil'
-import type { PencilStyle } from '../../shared/boardScene'
+import type { PencilStyle, TextStyle } from '../../shared/boardScene'
 import { shapeDefinitions, shapeKinds } from './shapes'
 import type { Point, ShapeKind } from './shapes'
 type Drag = Readonly<{ pointerId: number; start: Point; origin: Point }>
 
 const shapeIcons = { rectangle: Square, circle: Circle } satisfies Record<ShapeKind, unknown>
-defineProps<{ selectActive: boolean; panActive: boolean; pencilActive?: boolean }>()
+const props = defineProps<{
+  selectActive: boolean
+  panActive: boolean
+  pencilActive?: boolean
+  textActive?: boolean
+  textSettingsTarget?: string
+}>()
 const pencilStyle = defineModel<PencilStyle>('pencilStyle', { default: () => defaultPencilStyle })
-const emit = defineEmits<{ choosePencil: []; chooseSelect: []; choosePan: []; chooseShape: [kind: ShapeKind] }>()
+const textStyle = defineModel<TextStyle>('textStyle', { default: () => defaultTextStyle })
+const emit = defineEmits<{ chooseText: []; choosePencil: []; chooseSelect: []; choosePan: []; chooseShape: [kind: ShapeKind] }>()
 const keyOffsets: Partial<Record<string, Point>> = {
   ArrowLeft: { x: -10, y: 0 },
   ArrowRight: { x: 10, y: 0 },
@@ -20,15 +29,17 @@ const keyOffsets: Partial<Record<string, Point>> = {
 }
 const toolbar = useTemplateRef<HTMLDivElement>('toolbar')
 const shapeButton = useTemplateRef<HTMLButtonElement>('shapeButton')
+const textButton = useTemplateRef<HTMLButtonElement>('textButton')
 const pencilButton = useTemplateRef<HTMLButtonElement>('pencilButton')
 const picker = useTemplateRef<HTMLDivElement>('picker')
 const pickerId = useId()
-const openPanel = ref<'shape' | 'pencil'>()
+const openPanel = ref<'shape' | 'pencil' | 'text'>()
 const pickerOpen = computed(() => openPanel.value === 'shape')
 const pencilOpen = computed(() => openPanel.value === 'pencil')
+const textOpen = computed(() => openPanel.value === 'text')
 
 function panelAnchor() {
-  return pencilOpen.value ? pencilButton.value : shapeButton.value
+  return textOpen.value ? textButton.value : pencilOpen.value ? pencilButton.value : shapeButton.value
 }
 const pickerPosition = shallowRef<Point>({ x: 0, y: 0 })
 const orientation = ref<'vertical' | 'horizontal'>('vertical')
@@ -104,6 +115,27 @@ async function togglePencil() {
   picker.value?.querySelector('input')?.focus()
 }
 
+async function showTextSettings(focus = false) {
+  openPanel.value = 'text'
+  await nextTick()
+  fitPicker()
+  if (focus) picker.value?.querySelector('button')?.focus()
+}
+
+async function toggleText() {
+  const close = props.textActive && textOpen.value
+  emit('chooseText')
+  if (close) closePicker()
+  else await showTextSettings(true)
+}
+
+watch(() => props.textSettingsTarget, (target) => {
+  if (target) void showTextSettings()
+  else if (!props.textActive && textOpen.value) closePicker()
+})
+
+defineExpose({ showTextSettings })
+
 function changeWidth(event: Event) {
   pencilStyle.value = { ...pencilStyle.value, strokeWidth: (event.target as HTMLInputElement).valueAsNumber }
 }
@@ -124,6 +156,8 @@ function chooseShape(kind: ShapeKind) {
 }
 
 function dismissPickerOnFocusExit(event: FocusEvent) {
+  if (textOpen.value && props.textSettingsTarget) return
+
   const target = event.relatedTarget
   if (!(target instanceof Node) || !picker.value?.contains(target)) {
     closePicker()
@@ -131,7 +165,7 @@ function dismissPickerOnFocusExit(event: FocusEvent) {
 }
 
 function dismissOutsidePicker(event: PointerEvent) {
-  if (!openPanel.value || !(event.target instanceof Node)) return
+  if (!openPanel.value || (textOpen.value && props.textSettingsTarget) || !(event.target instanceof Node)) return
   if (!picker.value?.contains(event.target) && !panelAnchor()?.contains(event.target)) {
     closePicker()
   }
@@ -239,7 +273,7 @@ onUnmounted(() => {
         aria-label="Shapes"
         title="Shapes"
         :aria-expanded="pickerOpen"
-        :aria-pressed="!selectActive && !panActive && !pencilActive"
+        :aria-pressed="!selectActive && !panActive && !pencilActive && !textActive"
         :aria-controls="pickerOpen ? pickerId : undefined"
         @click="togglePicker"
       >
@@ -264,10 +298,14 @@ onUnmounted(() => {
         />
       </button>
       <button
+        ref="textButton"
         type="button"
         aria-label="Text"
         title="Text"
-        disabled
+        :aria-pressed="textActive ?? false"
+        :aria-expanded="textOpen"
+        :aria-controls="textOpen ? pickerId : undefined"
+        @click="toggleText"
       >
         <Type
           :size="19"
@@ -304,9 +342,9 @@ onUnmounted(() => {
     :id="pickerId"
     ref="picker"
     class="shape-picker"
-    :class="{ 'pencil-settings': pencilOpen }"
+    :class="{ 'tool-settings': pencilOpen || textOpen }"
     role="group"
-    :aria-label="pencilOpen ? 'Pencil settings' : 'Choose a shape'"
+    :aria-label="textOpen ? 'Text settings' : pencilOpen ? 'Pencil settings' : 'Choose a shape'"
     :style="{ left: `${pickerPosition.x}px`, top: `${pickerPosition.y}px` }"
     @keydown.esc.stop="closePicker(true)"
     @focusout="dismissPickerOnFocusExit"
@@ -346,6 +384,10 @@ onUnmounted(() => {
         />
       </div>
     </template>
+    <BoardTextSettings
+      v-else-if="textOpen"
+      v-model="textStyle"
+    />
     <template v-else>
       <button
         v-for="kind in shapeKinds"
@@ -504,7 +546,7 @@ onUnmounted(() => {
   border-block: var(--border-width) solid var(--color-border);
 }
 
-.pencil-settings {
+.tool-settings {
   inline-size: var(--size-pencil-menu);
   padding: var(--space-3);
 }

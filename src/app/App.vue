@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { PanelLeft, Search } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { BoardEditor, defaultPencilStyle } from '../features/board-editor'
+import { BoardEditor, defaultPencilStyle, defaultTextStyle } from '../features/board-editor'
 import type { BoardOffset } from '../features/board-editor'
 import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces, workspaceIdentityTokens } from '../features/workspaces'
 import type { WorkspaceEntry, DialogMode, FinderResult, WorkspacePigment } from '../features/workspaces'
@@ -14,6 +14,7 @@ const identityTokens = computed(() => workspaceIdentityTokens(activeWorkspace.va
 const sidebarOpen = ref(true)
 const revealWorkspaceId = ref<string>()
 const pencilStyle = ref(defaultPencilStyle)
+const textStyle = ref(defaultTextStyle)
 const boardOffsets = new Map<string, BoardOffset>()
 const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string; deletion?: WorkspaceEntry }>()
 
@@ -208,6 +209,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           v-if="activeBoard"
           :key="activeBoard.id"
           v-model:pencil-style="pencilStyle"
+          v-model:text-style="textStyle"
           :initial-shapes="activeBoard.scene"
           :initial-offset="boardOffsets.get(activeBoard.id)"
           @edit="editBoard"

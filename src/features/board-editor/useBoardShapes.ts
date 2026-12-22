@@ -1,10 +1,11 @@
 import Konva from 'konva'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
-import { applyShapeBounds, applyStroke, createShapeNode, createStrokeNode, readShapeBounds, readStroke } from './shapeRenderer'
+import { applyShapeBounds, applyStroke, applyTextNode, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from './shapeRenderer'
+import { minimumTextWidth } from './boardText'
 import { createShape, minimumShapeSize } from './shapes'
 import type { Point, ShapeKind } from './shapes'
-import type { BoardElement, BoardScene, BoardStroke } from '../../shared/boardScene'
+import type { BoardElement, BoardScene, BoardStroke, BoardText } from '../../shared/boardScene'
 
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const rectangleAnchors = [...corners, 'middle-left', 'middle-right', 'top-center', 'bottom-center']
@@ -18,6 +19,7 @@ export function useBoardShapes(
   const isPlacingShape = computed(() => pendingShape.value !== undefined)
   const shapeMenuPosition = shallowRef<Point>()
   const shapes = shallowRef(initialShapes)
+  const selectedId = shallowRef<string>()
   const nodes = new Map<string, Konva.Shape>()
   let renderElement: ((element: BoardElement) => Konva.Shape) | undefined
   let transformer: Konva.Transformer | undefined
@@ -27,18 +29,23 @@ export function useBoardShapes(
     nodes.forEach(node => node.draggable(enabled))
   }, { flush: 'sync' })
 
+  function clearSelection() {
+    selectedId.value = undefined
+    transformer?.nodes([])
+  }
+
   watch(shapeEditingBlocked, (active) => {
     if (!active) return
 
     cancelShapePlacement()
     closeShapeMenu()
-    transformer?.nodes([])
+    clearSelection()
   }, { flush: 'sync' })
 
   function prepareShape(kind: ShapeKind) {
     closeShapeMenu()
     pendingShape.value = kind
-    transformer?.nodes([])
+    clearSelection()
   }
 
   function cancelShapePlacement() {
@@ -55,7 +62,7 @@ export function useBoardShapes(
     if (!node) return
 
     const id = node.id()
-    transformer?.nodes([])
+    clearSelection()
     nodes.delete(id)
     shapes.value = shapes.value.filter(shape => shape.id !== id)
     node.destroy()
@@ -68,15 +75,35 @@ export function useBoardShapes(
     onEdit(shapes.value)
   }
 
-  function attachShapes(canvas: Konva.Stage, selectionColor?: string) {
+  function setTextVisible(id: string, visible: boolean) {
+    nodes.get(id)?.visible(visible)
+  }
+
+  function saveText(text: BoardText) {
+    const persisted = nodes.get(text.id)
+    const node = persisted instanceof Konva.Text ? persisted : renderElement?.(text)
+    if (!(node instanceof Konva.Text)) return
+
+    applyTextNode(node, text)
+    const updated = { ...text, height: node.height() }
+    shapes.value = persisted
+      ? shapes.value.map(element => element.id === text.id ? updated : element)
+      : [...shapes.value, updated]
+    transformer?.forceUpdate()
+    onEdit(shapes.value)
+  }
+
+  function attachShapes(canvas: Konva.Stage, selectionColor?: string, editText?: (text: BoardText) => void) {
     const layer = new Konva.Layer()
     canvas.add(layer)
 
     function select(node: Konva.Shape | undefined) {
       if (!node) {
-        transformer?.nodes([])
+        clearSelection()
         return
       }
+
+      selectedId.value = node.id()
 
       if (!transformer) {
         transformer = new Konva.Transformer({
@@ -92,19 +119,25 @@ export function useBoardShapes(
 
       const stroke = shapes.value.some(element => element.id === node.id() && element.kind === 'stroke')
       const isCircle = node instanceof Konva.Circle
-      const minimum = stroke ? 1 : minimumShapeSize
+      const isText = node instanceof Konva.Text
+      const minimum = stroke || isText ? 1 : minimumShapeSize
+      const minimumWidth = isText ? Math.max(minimumTextWidth, node.fontSize()) : minimum
       transformer.boundBoxFunc((previous, next) =>
-        next.width < minimum || next.height < minimum ? previous : next,
+        next.width < minimumWidth || next.height < minimum ? previous : next,
       )
       transformer.ignoreStroke(!stroke)
       transformer.keepRatio(isCircle || stroke)
-      transformer.enabledAnchors(isCircle || stroke ? corners : rectangleAnchors)
+      transformer.enabledAnchors(isText ? ['middle-left', 'middle-right'] : isCircle || stroke ? corners : rectangleAnchors)
       transformer.nodes([node])
       transformer.moveToTop()
     }
 
     function addShapeNode(shape: BoardElement) {
-      const node = shape.kind === 'stroke' ? createStrokeNode(shape) : createShapeNode(shape)
+      const node = shape.kind === 'stroke' ? createStrokeNode(shape)
+        : shape.kind === 'text' ? createTextNode(shape)
+        : createShapeNode(shape)
+      if (node instanceof Konva.Text) node.on('transform', () => reflowTextNode(node))
+
       node.on('transformend dragend', () => {
         shapes.value = shapes.value.map(element => {
           if (element.id !== shape.id) return element
@@ -114,6 +147,8 @@ export function useBoardShapes(
             applyStroke(node, updated)
             return updated
           }
+
+          if (element.kind === 'text' && node instanceof Konva.Text) return readTextPlacement(node, element)
 
           const bounds = readShapeBounds(node)
           applyShapeBounds(node, bounds)
@@ -130,6 +165,13 @@ export function useBoardShapes(
 
     renderElement = addShapeNode
     shapes.value.forEach(addShapeNode)
+
+    canvas.on('dblclick dbltap', (event) => {
+      if (shapeEditingBlocked.value || isPlacingShape.value) return
+
+      const element = shapes.value.find(item => item.id === event.target.id())
+      if (element?.kind === 'text') editText?.(element)
+    })
 
     canvas.on('contextmenu', (event) => {
       if (shapeEditingBlocked.value) {
@@ -181,11 +223,17 @@ export function useBoardShapes(
 
   return {
     scene: computed(() => shapes.value),
+    selectedText: computed(() => {
+      const element = shapes.value.find(item => item.id === selectedId.value)
+      return element?.kind === 'text' ? element : undefined
+    }),
     isPlacingShape,
     prepareShape,
     cancelShapePlacement,
     attachShapes,
     addStroke,
+    saveText,
+    setTextVisible,
     deleteSelectedShape,
     closeShapeMenu,
     shapeMenuPosition,

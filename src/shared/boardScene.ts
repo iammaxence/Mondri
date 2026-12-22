@@ -9,5 +9,12 @@ export type BoardStroke = Readonly<BoardPlacement & PencilStyle & {
   kind: 'stroke'
   points: readonly Point[]
 }>
-export type BoardElement = BoardShape | BoardStroke
+export type TextAlignment = 'left' | 'center' | 'right'
+export type TextStyle = Readonly<{ fontSize: number; alignment: TextAlignment }>
+export type BoardText = Readonly<ShapeBounds & BoardPlacement & TextStyle & {
+  id: string
+  kind: 'text'
+  text: string
+}>
+export type BoardElement = BoardShape | BoardStroke | BoardText
 export type BoardScene = readonly BoardElement[]

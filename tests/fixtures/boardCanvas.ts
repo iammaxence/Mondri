@@ -30,6 +30,8 @@ class Stage {
 
   on() {}
 
+  getIntersection() { return undefined }
+
   destroy() {
     this.canvas.remove()
   }
@@ -59,7 +61,20 @@ class Line {
   getLayer() { return undefined }
 }
 
-export const konvaMock = { default: { Stage, Layer, Line, Circle: Line } }
+class Text extends Line {
+  private fontSize = 16
+  private text = ''
+
+  setAttrs(attrs: { fontSize: number; text: string }) {
+    this.fontSize = attrs.fontSize
+    this.text = attrs.text
+  }
+
+  height() { return this.fontSize * 1.25 * this.text.split('\n').length }
+  visible() {}
+}
+
+export const konvaMock = { default: { Stage, Layer, Line, Text, Circle: Line } }
 
 export function stubCanvasResizeObserver() {
   const observers = new Map<Element, { resize: () => void; disconnect: () => void }>()

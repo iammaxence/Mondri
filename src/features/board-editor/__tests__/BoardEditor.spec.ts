@@ -303,3 +303,60 @@ describe('Board pencil', () => {
     }
   })
 })
+
+
+describe('Board text', () => {
+  it('should activate the text cursor and show text settings when Text is clicked', async () => {
+    // Given
+    const editor = mountEditor()
+
+    try {
+      // When
+      editor.selectTool('Text')
+      await nextTick()
+
+      // Then
+      expect(editor.toolPressed('Text')).toBe('true')
+      expect(editor.canvas.classList.contains('is-text')).toBe(true)
+      expect(editor.container.querySelector('[aria-label="Text settings"]')).not.toBeNull()
+    } finally {
+      editor.cleanup()
+    }
+  })
+
+  it('should save the text and chosen formatting at the board position when clicking outside', async () => {
+    // Given
+    const editor = mountEditor({ x: 25, y: -10 })
+    editor.resize(800, 600)
+    editor.selectTool('Text')
+    await nextTick()
+    const settings = editor.container.querySelector('[aria-label="Text settings"]')!
+    const h2 = [...settings.querySelectorAll('button')].find(button => button.textContent?.trim() === 'H2')!
+    const right = [...settings.querySelectorAll('button')].find(button => button.textContent?.trim() === 'right')!
+    h2.click()
+    await nextTick()
+    right.click()
+    await nextTick()
+    editor.canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 125, clientY: 40 }))
+    await nextTick()
+    const input = editor.container.querySelector<HTMLTextAreaElement>('[aria-label="Board text"]')!
+    input.value = 'First line\nSecond line'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+
+    try {
+      // When
+      editor.canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      await nextTick()
+
+      // Then
+      expect(editor.onEdit).toHaveBeenCalledExactlyOnceWith([{
+        id: expect.any(String), kind: 'text', x: 100, y: 50, width: 280, height: 70,
+        text: 'First line\nSecond line', fontSize: 28, alignment: 'right',
+      }])
+      expect(editor.toolPressed('Select')).toBe('true')
+    } finally {
+      editor.cleanup()
+    }
+  })
+})

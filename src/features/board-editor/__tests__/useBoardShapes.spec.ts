@@ -2,7 +2,7 @@ import Konva from 'konva'
 import { ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBoardShapes } from '../useBoardShapes'
-import type { BoardScene, BoardShape } from '../../../shared/boardScene'
+import type { BoardScene, BoardShape, BoardText } from '../../../shared/boardScene'
 import { stubKonvaDrawing } from '../../../../tests/fixtures/konvaDrawing'
 
 const rectangle: BoardShape = { id: 'rect', kind: 'rectangle', x: 15, y: 20, width: 144, height: 96 }
@@ -97,4 +97,54 @@ describe('Board shape state', () => {
       stage.destroy()
     }
   })
+
+  it('should keep text selected and update its recorded format when the size or alignment changes', () => {
+    // Given
+    const heading: BoardText = {
+      id: 'heading', kind: 'text', x: 30, y: 60, width: 200, height: 45,
+      text: 'Architecture', fontSize: 36, alignment: 'left',
+    }
+    const { stage, layer, shapes, onEdit } = setupShapes([heading])
+    const node = layer.findOne<Konva.Text>('#heading')!
+    stage.fire('pointerdown', { target: node, evt: new PointerEvent('pointerdown') })
+
+    try {
+      // When
+      shapes.saveText({ ...heading, fontSize: 28, alignment: 'center' })
+
+      // Then
+      const updated = { ...heading, fontSize: 28, height: 35, alignment: 'center' }
+      expect(shapes.selectedText.value).toEqual(updated)
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([updated])
+      expect(node.align()).toBe('center')
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should wrap lines at the original font size when a text resize is in progress', () => {
+    // Given
+    const heading: BoardText = {
+      id: 'label', kind: 'text', x: 30, y: 60, width: 240, height: 25,
+      text: 'Design the system', fontSize: 20, alignment: 'left',
+    }
+    const { stage, layer, onEdit } = setupShapes([heading])
+    const node = layer.findOne<Konva.Text>('#label')!
+    node.scaleX(0.25)
+
+    try {
+      // When
+      node.fire('transform')
+
+      // Then
+      expect(node.scale()).toEqual({ x: 1, y: 1 })
+      expect(node.fontSize()).toBe(20)
+      expect(node.width()).toBe(60)
+      expect(node.height()).toBeGreaterThan(heading.height)
+      expect(onEdit).not.toHaveBeenCalled()
+    } finally {
+      stage.destroy()
+    }
+  })
+
 })

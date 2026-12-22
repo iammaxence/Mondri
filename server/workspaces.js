@@ -50,6 +50,17 @@ function sceneFrom(value) {
     }
     const angle = rotation === undefined ? {} : { rotation }
 
+    if (shape.kind === 'text') {
+      const { id, kind, x, y, width, height, text, fontSize, alignment } = shape
+      if (
+        ![x, y, width, height, fontSize].every(finite) || width <= 0 || height <= 0 || fontSize <= 0 ||
+        typeof text !== 'string' || !text.trim() || text.length > 20000 ||
+        !['left', 'center', 'right'].includes(alignment)
+      ) throw new RequestError(400, 'Invalid text in board scene.')
+
+      return { id, kind, x, y, width, height, text, fontSize, alignment, ...angle }
+    }
+
     if (shape.kind === 'stroke') {
       const { id, kind, x, y, strokeWidth, color, points } = shape
       if (

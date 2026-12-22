@@ -1,14 +1,21 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createApp, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { stubCanvasResizeObserver } from '../../../../tests/fixtures/boardCanvas'
 import BoardToolbar from '../BoardToolbar.vue'
+import type { TextStyle } from '../../../shared/boardScene'
 
-function mountToolbar(selectActive = true) {
+function mountToolbar(selectActive = true, textStyle?: TextStyle) {
   const observer = stubCanvasResizeObserver()
   const viewport = document.createElement('div')
   const chooseShape = vi.fn()
   const chooseSelect = vi.fn()
-  const app = createApp(BoardToolbar, { selectActive, panActive: false, onChooseShape: chooseShape, onChooseSelect: chooseSelect })
+  const selected = ref<string>()
+  const app = createApp({
+    render: () => h(BoardToolbar, {
+      selectActive, panActive: false, textSettingsTarget: selected.value, textStyle,
+      onChooseShape: chooseShape, onChooseSelect: chooseSelect,
+    }),
+  })
   app.mount(viewport)
   const toolbar = viewport.querySelector<HTMLDivElement>('[aria-label="Board toolbar"]')!
   Object.defineProperties(toolbar, {
@@ -21,6 +28,7 @@ function mountToolbar(selectActive = true) {
     viewport,
     chooseShape,
     chooseSelect,
+    selected,
     cleanup() {
       app.unmount()
       observer.restore()
@@ -42,8 +50,7 @@ describe('BoardToolbar', () => {
       const tools = [...toolbar.querySelectorAll('button[aria-label="Select"], button[aria-label="Shapes"], button[aria-label="Pencil"], button[aria-label="Text"], button[aria-label="Pan"]')]
       expect(tools.map(tool => tool.getAttribute('aria-label'))).toEqual(['Select', 'Shapes', 'Pencil', 'Text', 'Pan'])
       expect(tools.every(tool => tool.querySelector('svg'))).toBe(true)
-      expect(tools.filter(tool => tool.hasAttribute('disabled')).map(tool => tool.getAttribute('aria-label')))
-        .toEqual(['Text'])
+      expect(tools.every(tool => !tool.hasAttribute('disabled'))).toBe(true)
       expect(tools[0]?.getAttribute('aria-pressed')).toBe('true')
     } finally {
       cleanup()
@@ -137,6 +144,27 @@ describe('Shape picker', () => {
       // Then
       expect(chooseShape).toHaveBeenCalledExactlyOnceWith('circle')
       expect(viewport.querySelector('[aria-label="Choose a shape"]')).toBeNull()
+    } finally {
+      cleanup()
+    }
+  })
+})
+
+describe('Selected text settings', () => {
+  it('should open the formatting panel with the saved size and alignment when text is selected', async () => {
+    // Given
+    const { viewport, selected, cleanup } = mountToolbar(true, { fontSize: 28, alignment: 'right' })
+
+    try {
+      // When
+      selected.value = 'heading'
+      await nextTick()
+
+      // Then
+      const settings = viewport.querySelector('[aria-label="Text settings"]')!
+      expect(settings.querySelector('input')?.value).toBe('28')
+      const pressed = [...settings.querySelectorAll('[aria-pressed="true"]')].map(button => button.textContent?.trim())
+      expect(pressed).toEqual(['H2', 'right'])
     } finally {
       cleanup()
     }

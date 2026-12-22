@@ -232,3 +232,25 @@ test('should keep the saved identity when a workspace update includes invalid pi
     await api.close()
   }
 })
+
+test('should restore text with its size and alignment when a board reloads', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Text' })
+    const path = `/boards/${workspace.boards[0].id}`
+    const scene = [{
+      id: 'label', kind: 'text', x: 80, y: -15, width: 240, height: 75, rotation: 12,
+      text: 'API\nGateway', fontSize: 30, alignment: 'center',
+    }]
+    assert.equal((await api.request(path + '/scene', 'PUT', { revision: 0, scene })).status, 200)
+
+    // When
+    const { body: board } = await api.request(path)
+
+    // Then
+    assert.deepEqual(board.scene, scene)
+  } finally {
+    await api.close()
+  }
+})

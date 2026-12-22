@@ -1,5 +1,6 @@
 import Konva from 'konva'
-import type { BoardStroke } from '../../shared/boardScene'
+import { minimumTextWidth, textFontFamily, textLineHeight } from './boardText'
+import type { BoardStroke, BoardText } from '../../shared/boardScene'
 import type { BoardShape, ShapeBounds, ShapeKind } from './shapes'
 
 const shapeNodes = {
@@ -84,5 +85,51 @@ export function readStroke(node: Konva.Shape, stroke: BoardStroke): BoardStroke 
     points: node instanceof Konva.Circle
       ? [{ x: 0, y: 0 }]
       : stroke.points.map(point => ({ x: point.x * scaleX, y: point.y * scaleY })),
+  }
+}
+
+export function createTextNode(label: BoardText): Konva.Text {
+  const node = new Konva.Text({
+    id: label.id,
+    fontFamily: textFontFamily,
+    lineHeight: textLineHeight,
+    wrap: 'word',
+    fill: '#18181b',
+  })
+  applyTextNode(node, label)
+  return node
+}
+
+export function applyTextNode(node: Konva.Text, label: BoardText) {
+  node.setAttrs({
+    x: label.x,
+    y: label.y,
+    width: label.width,
+    rotation: label.rotation ?? 0,
+    text: label.text,
+    fontSize: label.fontSize,
+    align: label.alignment,
+    scaleX: 1,
+    scaleY: 1,
+  })
+}
+
+export function reflowTextNode(node: Konva.Text) {
+  const scale = node.scale()
+  if (scale.x === 1 && scale.y === 1) return
+
+  const width = Math.max(minimumTextWidth, node.fontSize(), node.width() * scale.x)
+  node.setAttrs({ width, scaleX: 1, scaleY: 1 })
+}
+
+export function readTextPlacement(node: Konva.Text, label: BoardText): BoardText {
+  reflowTextNode(node)
+  return {
+    ...label,
+    x: node.x(),
+    y: node.y(),
+    width: node.width(),
+    height: node.height(),
+    rotation: node.rotation() || undefined,
   }
 }
