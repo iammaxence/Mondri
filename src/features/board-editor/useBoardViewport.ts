@@ -27,14 +27,16 @@ export function useBoardViewport(
     layer.scale({ x: zoom.value, y: zoom.value })
   }
 
-  function setOffset(next: Point) {
+  function setOffset(next: Point, notify = true) {
     if (offset.value.x === next.x && offset.value.y === next.y) {
       return
     }
 
     offset.value = next
     layer?.position(next)
-    onMove(next)
+    if (notify) {
+      onMove(next)
+    }
   }
 
   function setZoom(requested: number, anchor: Point) {

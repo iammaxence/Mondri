@@ -3,10 +3,12 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 import { applyShapeBounds, applyStroke, applyTextNode, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from './shapeRenderer'
 import { boundsBetween, expandSelection, intersectsBounds, selectionGrouping, setSelectionGroup, translateSelection } from './boardSelection'
+import { reorderStack } from './boardStacking'
+import type { StackingMove } from './boardStacking'
 import { boardName, nameElements, resolveGroups } from './boardNames'
 import { minimumTextWidth } from './boardText'
 import { createShape, minimumShapeSize } from './shapes'
-import type { Point, ShapeKind } from './shapes'
+import type { Point, ShapeBounds, ShapeKind } from './shapes'
 import type { BoardElement, BoardGroup, BoardScene, BoardStroke, BoardText } from '../../shared/boardScene'
 
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
@@ -29,6 +31,8 @@ export function useBoardShapes(
   let renderElement: ((element: BoardElement) => Konva.Shape) | undefined
   let selectIds: ((ids: Iterable<string>) => void) | undefined
   let transformer: Konva.Transformer | undefined
+  let contentLayer: Konva.Layer | undefined
+  let preview: Konva.Rect | undefined
 
   const canDragShapes = computed(() => !shapeEditingBlocked.value && !isPlacingShape.value)
   watch(canDragShapes, (enabled) => {
@@ -115,9 +119,8 @@ export function useBoardShapes(
     selectIds?.(selectedIds.value)
   }
 
-  function reveal(ids: readonly string[], visibleIds = ids): Point | undefined {
-    selectIds?.(ids)
-    const bounds = visibleIds.flatMap(id => {
+  function selectionBounds(ids: readonly string[]): ShapeBounds | undefined {
+    const bounds = ids.flatMap(id => {
       const node = nodes.get(id)
       const layer = node?.getLayer()
       return node && layer ? [node.getClientRect({ relativeTo: layer })] : []
@@ -126,11 +129,66 @@ export function useBoardShapes(
       return
     }
 
-    const left = Math.min(...bounds.map(rect => rect.x))
-    const right = Math.max(...bounds.map(rect => rect.x + rect.width))
-    const top = Math.min(...bounds.map(rect => rect.y))
-    const bottom = Math.max(...bounds.map(rect => rect.y + rect.height))
-    return { x: (left + right) / 2, y: (top + bottom) / 2 }
+    const x = Math.min(...bounds.map(rect => rect.x))
+    const y = Math.min(...bounds.map(rect => rect.y))
+    return {
+      x, y,
+      width: Math.max(...bounds.map(rect => rect.x + rect.width)) - x,
+      height: Math.max(...bounds.map(rect => rect.y + rect.height)) - y,
+    }
+  }
+
+  function reveal(ids: readonly string[], visibleIds = ids): Point | undefined {
+    selectIds?.(ids)
+    const bounds = selectionBounds(visibleIds)
+    if (bounds) {
+      return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+    }
+  }
+
+  function previewStackingTarget(ids: readonly string[], colors: readonly [string, string]): ShapeBounds | undefined {
+    preview?.destroy()
+    preview = undefined
+    const layer = contentLayer
+    const bounds = selectionBounds(ids)
+    if (!layer || !bounds) {
+      return
+    }
+
+    const zoom = layer.scaleX()
+    const padding = 6 / zoom
+    const width = bounds.width + padding * 2
+    const height = bounds.height + padding * 2
+    preview = new Konva.Rect({
+      name: 'stacking-target-preview',
+      x: bounds.x - padding,
+      y: bounds.y - padding,
+      width,
+      height,
+      cornerRadius: padding,
+      listening: false,
+      strokeWidth: 3 / zoom,
+      dash: [0.1 / zoom, 7 / zoom],
+      lineCap: 'round',
+      strokeLinearGradientStartPoint: { x: 0, y: 0 },
+      strokeLinearGradientEndPoint: { x: width, y: height },
+      strokeLinearGradientColorStops: [0, colors[0], 0.45, colors[1], 1, colors[0]],
+    })
+    layer.add(preview)
+    return bounds
+  }
+
+  function changeStacking(move: StackingMove) {
+    const next = reorderStack(shapes.value, selectedIds.value, move)
+    if (next === shapes.value) {
+      return
+    }
+
+    next.forEach((element, index) => nodes.get(element.id)?.zIndex(index))
+    transformer?.moveToTop()
+    preview?.moveToTop()
+    contentLayer?.draw()
+    commit(next)
   }
 
   function deleteSelection() {
@@ -214,6 +272,7 @@ export function useBoardShapes(
   function attachShapes(canvas: Konva.Stage, selectionColor?: string, editText?: (text: BoardText) => void) {
     const layer = new Konva.Layer()
     canvas.add(layer)
+    contentLayer = layer
 
     function resizeHandles() {
       const zoom = layer.scaleX()
@@ -504,6 +563,8 @@ export function useBoardShapes(
     addSelectionToGroup,
     removeGroupMember,
     reveal,
+    previewStackingTarget,
+    changeStacking,
     selectedText: computed(() => {
       if (selectedIds.value.size !== 1) {
         return

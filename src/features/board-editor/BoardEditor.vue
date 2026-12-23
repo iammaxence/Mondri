@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Konva from 'konva'
-import { computed, ref, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import BoardGroupsPanel from './BoardGroupsPanel.vue'
 import BoardMinimap from './BoardMinimap.vue'
 import BoardTextInput from './BoardTextInput.vue'
@@ -8,6 +8,10 @@ import BoardZoom from './BoardZoom.vue'
 import { boardPointAt } from './viewportGeometry'
 import BoardToolbar from './BoardToolbar.vue'
 import ShapeContextMenu from './ShapeContextMenu.vue'
+import StackingTargetPicker from './StackingTargetPicker.vue'
+import { stackingTargets } from './boardStacking'
+import type { RelativeStacking, StackingTarget } from './boardStacking'
+import { intersectsBounds } from './boardSelection'
 import { useBoardShapes } from './useBoardShapes'
 import { shapeKindForShortcut } from './shapes'
 import { createBoardText, defaultTextStyle } from './boardText'
@@ -33,6 +37,8 @@ const emit = defineEmits<{ edit: [scene: BoardScene, groups: readonly BoardGroup
 const editor = useTemplateRef<HTMLDivElement>('editor')
 const toolbar = useTemplateRef<InstanceType<typeof BoardToolbar>>('toolbar')
 const host = useTemplateRef<HTMLDivElement>('host')
+const stackPicker = useTemplateRef<InstanceType<typeof StackingTargetPicker>>('stackPicker')
+const pendingStacking = shallowRef<{ direction: RelativeStacking; offset: Point }>()
 const viewportSize = shallowRef({ width: 0, height: 0 })
 const {
   offset, setOffset, zoom, setZoom, isPanning, isDragging, attachViewport, leavePan, startDrag, moveDrag, stopDrag, scroll,
@@ -50,6 +56,8 @@ const {
   addSelectionToGroup,
   removeGroupMember,
   reveal,
+  previewStackingTarget,
+  changeStacking,
   selectedText,
   isPlacingShape,
   prepareShape,
@@ -322,6 +330,77 @@ function runContextAction(action: () => void) {
   focusCanvas()
 }
 
+const availableStackTargets = computed(() => stackingTargets(scene.value, groups.value, selectedIds.value))
+
+function startStacking(direction: RelativeStacking) {
+  closeShapeMenu()
+  pendingStacking.value = { direction, offset: offset.value }
+}
+
+function previewStacking(target?: StackingTarget) {
+  const current = pendingStacking.value
+  const container = host.value
+  if (!current || !container) {
+    return
+  }
+
+  const frame = container.getBoundingClientRect()
+  const theme = getComputedStyle(container)
+  const colors = [
+    theme.getPropertyValue('--color-selection-outline').trim() || '#244bff',
+    theme.getPropertyValue('--color-brand-red').trim() || '#ff4538',
+  ] as const
+  const bounds = previewStackingTarget(target?.ids ?? [], colors)
+  const picker = stackPicker.value?.getBounds()
+  if (!bounds) {
+    setOffset(current.offset, false)
+    return
+  }
+
+  const screen = {
+    x: bounds.x * zoom.value + current.offset.x,
+    y: bounds.y * zoom.value + current.offset.y,
+    width: bounds.width * zoom.value,
+    height: bounds.height * zoom.value,
+  }
+  const viewport = { x: 0, y: 0, width: frame.width, height: frame.height }
+  const covered = picker && intersectsBounds(screen, {
+    x: picker.left - frame.left, y: picker.top - frame.top, width: picker.width, height: picker.height,
+  })
+  if (!covered && intersectsBounds(screen, viewport)) {
+    setOffset(current.offset, false)
+    return
+  }
+
+  const visibleHeight = picker && picker.right > frame.left && picker.left < frame.right
+    ? Math.max(0, Math.min(frame.height, picker.top - frame.top))
+    : frame.height
+  setOffset({
+    x: frame.width / 2 - (bounds.x + bounds.width / 2) * zoom.value,
+    y: visibleHeight / 2 - (bounds.y + bounds.height / 2) * zoom.value,
+  }, false)
+}
+
+function closeStacking() {
+  previewStacking()
+  pendingStacking.value = undefined
+  void nextTick(focusCanvas)
+}
+
+function confirmStacking(target: StackingTarget) {
+  const current = pendingStacking.value
+  if (current) {
+    closeStacking()
+    changeStacking({ kind: current.direction, targetIds: target.ids })
+  }
+}
+
+function stackAtEnd(kind: 'front' | 'back') {
+  closeShapeMenu()
+  changeStacking({ kind })
+  focusCanvas()
+}
+
 function revealFromGroups(ids: readonly string[], member?: string) {
   chooseSelect()
   const center = reveal(ids, member ? [member] : ids)
@@ -458,14 +537,26 @@ onUnmounted(() => {
         :can-group="grouping.canGroup"
         :can-ungroup="grouping.canUngroup"
         :can-add-to-group="Boolean(grouping.targetGroupId)"
+        :can-stack="availableStackTargets.length > 0"
         @cancel="cancelContextMenu"
         @dismiss="closeShapeMenu"
         @group="runContextAction(groupSelection)"
         @ungroup="runContextAction(ungroupSelection)"
         @add-to-group="runContextAction(addToGroup)"
         @remove="runContextAction(deleteSelection)"
+        @pick-stack-target="startStacking"
+        @stack-at-end="stackAtEnd"
       />
     </div>
+    <StackingTargetPicker
+      v-if="pendingStacking"
+      ref="stackPicker"
+      :direction="pendingStacking.direction"
+      :targets="availableStackTargets"
+      @preview="previewStacking"
+      @choose="confirmStacking"
+      @close="closeStacking"
+    />
     <BoardGroupsPanel
       v-if="groupsOpen"
       :scene="scene"
