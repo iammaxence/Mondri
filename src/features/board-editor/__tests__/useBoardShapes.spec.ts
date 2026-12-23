@@ -34,8 +34,8 @@ describe('Board shape state', () => {
 
       // Then
       expect(onEdit).toHaveBeenCalledExactlyOnceWith([{
-        id: expect.any(String), kind: 'rectangle', x: 28, y: 52, width: 144, height: 96,
-      }])
+        id: expect.any(String), kind: 'rectangle', name: 'Rectangle 1', x: 28, y: 52, width: 144, height: 96,
+      }], [])
       expect(shapes.isPlacingShape.value).toBe(false)
     } finally {
       stage.destroy()
@@ -56,8 +56,8 @@ describe('Board shape state', () => {
 
       // Then
       expect(onEdit).toHaveBeenCalledExactlyOnceWith([
-        { ...rectangle, x: 22, y: -20, width: 288, height: 48, rotation: 35 },
-      ])
+        { ...rectangle, name: 'Rectangle 1', x: 22, y: -20, width: 288, height: 48, rotation: 35 },
+      ], [])
       expect(node.scale()).toEqual({ x: 1, y: 1 })
     } finally {
       stage.destroy()
@@ -75,7 +75,7 @@ describe('Board shape state', () => {
       shapes.deleteSelection()
 
       // Then
-      expect(onEdit).toHaveBeenCalledExactlyOnceWith([other])
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([{ ...other, name: 'Rectangle 2' }], [])
       expect(layer.findOne('#rect')).toBeUndefined()
     } finally {
       stage.destroy()
@@ -102,10 +102,10 @@ describe('Board shape state', () => {
 
       // Then
       expect(onEdit).toHaveBeenCalledExactlyOnceWith([
-        { ...rectangle, x: rectangle.x + 25, y: rectangle.y - 10 },
-        { ...circle, x: circle.x + 25, y: circle.y - 10 },
-        other,
-      ])
+        { ...rectangle, name: 'Rectangle 1', x: rectangle.x + 25, y: rectangle.y - 10 },
+        { ...circle, name: 'Circle 1', x: circle.x + 25, y: circle.y - 10 },
+        { ...other, name: 'Rectangle 2' },
+      ], [])
     } finally {
       stage.destroy()
     }
@@ -127,7 +127,7 @@ describe('Board shape state', () => {
       shapes.deleteSelection()
 
       // Then
-      expect(onEdit).toHaveBeenCalledExactlyOnceWith([rectangle])
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([{ ...rectangle, name: 'Rectangle 1' }], [])
     } finally {
       stage.destroy()
     }
@@ -153,7 +153,27 @@ describe('Board shape state', () => {
       shapes.deleteSelection()
 
       // Then
-      expect(onEdit).toHaveBeenCalledExactlyOnceWith([outside])
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([{ ...outside, name: 'Rectangle 3' }], [])
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should dissolve a two-member group when one member is removed', () => {
+    // Given
+    const other = { ...rectangle, id: 'other', x: 300 }
+    const { stage, shapes, onEdit } = setupShapes([
+      { ...rectangle, groupId: 'pair' }, { ...other, groupId: 'pair' },
+    ])
+
+    try {
+      // When
+      shapes.removeGroupMember(rectangle.id)
+
+      // Then
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([
+        { ...rectangle, name: 'Rectangle 1' }, { ...other, name: 'Rectangle 2' },
+      ], [])
     } finally {
       stage.destroy()
     }
@@ -191,9 +211,9 @@ describe('Board shape state', () => {
       shapes.saveText({ ...heading, fontSize: 28, alignment: 'center' })
 
       // Then
-      const updated = { ...heading, fontSize: 28, height: 35, alignment: 'center' }
+      const updated = { ...heading, name: 'Text 1', fontSize: 28, height: 35, alignment: 'center' }
       expect(shapes.selectedText.value).toEqual(updated)
-      expect(onEdit).toHaveBeenCalledExactlyOnceWith([updated])
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([updated], [])
       expect(node.align()).toBe('center')
     } finally {
       stage.destroy()

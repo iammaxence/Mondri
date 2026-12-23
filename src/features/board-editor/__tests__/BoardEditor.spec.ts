@@ -271,12 +271,13 @@ describe('Board pencil', () => {
       expect(editor.onEdit).toHaveBeenCalledExactlyOnceWith([{
         id: expect.any(String),
         kind: 'stroke',
+        name: 'Stroke 1',
         x: 30,
         y: 65,
         color: '#2047d6',
         strokeWidth: 12,
         points: [{ x: 0, y: 0 }, { x: 20, y: 10 }, { x: 50, y: -5 }],
-      }])
+      }], [])
     } finally {
       editor.cleanup()
     }
@@ -291,8 +292,11 @@ describe('Board pencil', () => {
 
     try {
       // When
-      if (interruption === 'pointer cancellation') sendPointer(editor.canvas, 'pointercancel', 90, 80)
-      else editor.selectTool('Select')
+      if (interruption === 'pointer cancellation') {
+        sendPointer(editor.canvas, 'pointercancel', 90, 80)
+      } else {
+        editor.selectTool('Select')
+      }
       sendPointer(editor.canvas, 'pointerup', 90, 80)
 
       // Then
@@ -351,9 +355,9 @@ describe('Board text', () => {
 
       // Then
       expect(editor.onEdit).toHaveBeenCalledExactlyOnceWith([{
-        id: expect.any(String), kind: 'text', x: 100, y: 50, width: 280, height: 70,
+        id: expect.any(String), kind: 'text', name: 'Text 1', x: 100, y: 50, width: 280, height: 70,
         text: 'First line\nSecond line', fontSize: 28, alignment: 'right',
-      }])
+      }], [])
       expect(editor.toolPressed('Select')).toBe('true')
     } finally {
       editor.cleanup()

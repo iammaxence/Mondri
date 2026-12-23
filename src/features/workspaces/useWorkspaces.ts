@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef } from 'vue'
-import type { BoardScene } from '../../shared/boardScene'
+import type { BoardGroup, BoardScene } from '../../shared/boardScene'
 import { workspaceApi } from './workspaceApi'
 import type { WorkspacePigment } from './workspaceIdentity'
 import type { Board, BoardSummary, WorkspaceEntry, Workspace } from './workspaceTypes'
@@ -11,7 +11,9 @@ const message = (error: unknown) => error instanceof Error ? error.message : 'So
 function readRecent(): Recent {
   try {
     const value = JSON.parse(localStorage.getItem(preferenceKey) ?? 'null')
-    if (value && typeof value.boards === 'object' && value.boards) return value
+    if (value && typeof value.boards === 'object' && value.boards) {
+      return value
+    }
   } catch {
     // Navigation still works when browser preferences are unavailable.
   }
@@ -27,17 +29,20 @@ export function useWorkspaces() {
   const error = ref('')
   const saveError = ref('')
   const recent = readRecent()
-  let draft: BoardScene | undefined
+  let draft: Pick<Board, 'scene' | 'groups'> | undefined
   let saveRequest: Promise<boolean> | undefined
 
   async function drainSaves() {
     while (draft && activeBoard.value) {
-      const scene = draft
+      const pending = draft
+      const { scene, groups } = pending
       const board = activeBoard.value
       try {
-        const { revision } = await workspaceApi.save(board.id, board.revision, scene)
-        activeBoard.value = { ...activeBoard.value!, revision, scene }
-        if (draft === scene) draft = undefined
+        const { revision } = await workspaceApi.save(board.id, board.revision, scene, groups)
+        activeBoard.value = { ...activeBoard.value!, revision, ...pending }
+        if (draft === pending) {
+          draft = undefined
+        }
       } catch (problem) {
         saveError.value = message(problem)
         return false
@@ -47,7 +52,9 @@ export function useWorkspaces() {
   }
 
   function flush() {
-    if (!draft) return Promise.resolve(true)
+    if (!draft) {
+      return Promise.resolve(true)
+    }
     if (!saveRequest) {
       saveError.value = ''
       saveRequest = drainSaves().finally(() => { saveRequest = undefined })
@@ -55,10 +62,14 @@ export function useWorkspaces() {
     return saveRequest
   }
 
-  function editBoard(scene: BoardScene) {
-    if (!activeBoard.value) return
-    draft = scene
-    if (!saveError.value) void flush()
+  function editBoard(scene: BoardScene, groups?: readonly BoardGroup[]) {
+    if (!activeBoard.value) {
+      return
+    }
+    draft = { scene, groups }
+    if (!saveError.value) {
+      void flush()
+    }
   }
 
   function persistRecent() {
@@ -92,7 +103,9 @@ export function useWorkspaces() {
       const workspace = catalog.value.find(item => item.id === recent.workspaceId && item.boards.length)
         ?? catalog.value.find(item => item.boards.length)
       const board = workspace && lastBoard(workspace)
-      if (board) await loadBoard(board.id)
+      if (board) {
+        await loadBoard(board.id)
+      }
     } catch (problem) {
       error.value = message(problem)
     } finally {
@@ -101,11 +114,15 @@ export function useWorkspaces() {
   }
 
   async function navigate(action: () => Promise<void>, flushBefore = true) {
-    if (switching.value || loading.value) return false
+    if (switching.value || loading.value) {
+      return false
+    }
     switching.value = true
     error.value = ''
     try {
-      if (flushBefore && !await flush()) return false
+      if (flushBefore && !await flush()) {
+        return false
+      }
       await action()
       return true
     } catch (problem) {
@@ -117,7 +134,9 @@ export function useWorkspaces() {
   }
 
   function openBoard(board: BoardSummary) {
-    if (board.id === activeBoard.value?.id) return Promise.resolve(true)
+    if (board.id === activeBoard.value?.id) {
+      return Promise.resolve(true)
+    }
     return navigate(() => loadBoard(board.id))
   }
 
@@ -158,7 +177,9 @@ export function useWorkspaces() {
           ...workspace,
           boards: workspace.boards.map(board => board.id === id ? { ...board, name: updated.name } : board),
         }))
-        if (activeBoard.value?.id === id) activeBoard.value = { ...activeBoard.value, name: updated.name }
+        if (activeBoard.value?.id === id) {
+          activeBoard.value = { ...activeBoard.value, name: updated.name }
+        }
       }
     }, false)
   }
@@ -169,7 +190,9 @@ export function useWorkspaces() {
       const removesActive = board && (target.kind === 'workspace'
         ? target.entry.id === board.workspaceId
         : target.entry.id === board.id)
-      if (removesActive) await saveRequest
+      if (removesActive) {
+        await saveRequest
+      }
 
       if (target.kind === 'workspace') {
         const { id, boards } = target.entry
@@ -181,18 +204,24 @@ export function useWorkspaces() {
         }
         catalog.value = catalog.value.filter(workspace => workspace.id !== id)
         delete recent.boards[id]
-        if (recent.workspaceId === id) recent.workspaceId = undefined
+        if (recent.workspaceId === id) {
+          recent.workspaceId = undefined
+        }
       } else {
         const { id, workspaceId } = target.entry
         await workspaceApi.deleteBoard(id)
         updateWorkspace(workspaceId, current => ({
           ...current, boards: current.boards.filter(item => item.id !== id),
         }))
-        if (recent.boards[workspaceId] === id) delete recent.boards[workspaceId]
+        if (recent.boards[workspaceId] === id) {
+          delete recent.boards[workspaceId]
+        }
       }
       persistRecent()
 
-      if (!removesActive) return
+      if (!removesActive) {
+        return
+      }
 
       draft = undefined
       saveError.value = ''
@@ -219,7 +248,9 @@ export function useWorkspaces() {
 
   async function updateContext(kind: 'brief' | 'instructions', text: string) {
     const board = activeBoard.value
-    if (!board) return false
+    if (!board) {
+      return false
+    }
     return navigate(async () => {
       if (kind === 'brief') {
         await workspaceApi.setBrief(board.workspaceId, text)

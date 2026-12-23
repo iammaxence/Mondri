@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { PanelLeft, Search } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { Group, PanelLeft, Search } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { BoardEditor, defaultPencilStyle, defaultTextStyle } from '../features/board-editor'
 import type { BoardOffset } from '../features/board-editor'
 import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces, workspaceIdentityTokens } from '../features/workspaces'
@@ -11,6 +11,14 @@ const {
   initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, updateIdentity, renameEntry, deleteEntry, editBoard, flush,
 } = useWorkspaces()
 const identityTokens = computed(() => workspaceIdentityTokens(activeWorkspace.value?.pigments))
+const groupsOpen = ref(false)
+const groupsToggle = useTemplateRef<HTMLButtonElement>('groupsToggle')
+
+function closeGroups() {
+  groupsOpen.value = false
+  groupsToggle.value?.focus()
+}
+
 const sidebarOpen = ref(true)
 const revealWorkspaceId = ref<string>()
 const pencilStyle = ref(defaultPencilStyle)
@@ -28,14 +36,18 @@ const dialogWorkspace = computed(() => catalog.value.find(item => item.id === di
 
 const deletion = computed(() => {
   const target = dialog.value?.deletion
-  if (target?.kind !== 'workspace') return target
+  if (target?.kind !== 'workspace') {
+    return target
+  }
 
   const workspace = catalog.value.find(item => item.id === target.entry.id)
   return workspace ? { kind: 'workspace' as const, entry: workspace } : target
 })
 
 function requestDelete(target: WorkspaceEntry) {
-  if (dialog.value || loading.value || switching.value) return
+  if (dialog.value || loading.value || switching.value) {
+    return
+  }
 
   error.value = ''
   dialog.value = { mode: 'delete', text: '', deletion: target }
@@ -43,7 +55,9 @@ function requestDelete(target: WorkspaceEntry) {
 
 async function confirmDelete() {
   const target = deletion.value
-  if (!target || !await deleteEntry(target)) return
+  if (!target || !await deleteEntry(target)) {
+    return
+  }
 
   if (target.kind === 'workspace') {
     target.entry.boards.forEach(board => forgetViewport(board.id))
@@ -54,7 +68,9 @@ async function confirmDelete() {
 }
 
 function openDialog(mode: DialogMode, workspaceId?: string) {
-  if (dialog.value || loading.value || switching.value) return
+  if (dialog.value || loading.value || switching.value) {
+    return
+  }
   error.value = ''
   const text = mode === 'brief' ? activeWorkspace.value?.brief
     : mode === 'instructions' ? activeBoard.value?.instructions : ''
@@ -62,18 +78,26 @@ function openDialog(mode: DialogMode, workspaceId?: string) {
 }
 
 async function submitDialog(text: string) {
-  if (!dialog.value) return
+  if (!dialog.value) {
+    return
+  }
   const { mode, workspaceId } = dialog.value
   const success = mode === 'workspace' ? await createWorkspace(text)
     : mode === 'board' && workspaceId ? await createBoard(workspaceId, text)
     : mode === 'brief' || mode === 'instructions' ? await updateContext(mode, text) : false
-  if (success) dialog.value = undefined
+  if (success) {
+    dialog.value = undefined
+  }
 }
 
 async function saveIdentity(pigments: readonly WorkspacePigment[]) {
-  if (dialog.value?.mode !== 'identity' || !dialog.value.workspaceId) return
+  if (dialog.value?.mode !== 'identity' || !dialog.value.workspaceId) {
+    return
+  }
 
-  if (await updateIdentity(dialog.value.workspaceId, pigments)) dialog.value = undefined
+  if (await updateIdentity(dialog.value.workspaceId, pigments)) {
+    dialog.value = undefined
+  }
 }
 
 async function openResult(result: FinderResult) {
@@ -86,23 +110,31 @@ async function openResult(result: FinderResult) {
     return
   }
   const success = result.kind === 'workspace' ? await openWorkspace(result.entry) : await openBoard(result.entry)
-  if (success) dialog.value = undefined
+  if (success) {
+    dialog.value = undefined
+  }
 }
 
 function adjacent<T extends { id: string }>(entries: readonly T[], activeId: string | undefined, direction: number): T | undefined {
   const index = entries.findIndex(entry => entry.id === activeId)
-  if (index < 0) return entries[0]
+  if (index < 0) {
+    return entries[0]
+  }
   return entries[(index + direction + entries.length) % entries.length]
 }
 
 function cycleWorkspace(direction: number) {
   const workspace = adjacent(catalog.value.filter(item => item.boards.length), activeWorkspace.value?.id, direction)
-  if (workspace) void openWorkspace(workspace)
+  if (workspace) {
+    void openWorkspace(workspace)
+  }
 }
 
 function cycleBoard(direction: number) {
   const board = adjacent(activeWorkspace.value?.boards ?? [], activeBoard.value?.id, direction)
-  if (board) void openBoard(board)
+  if (board) {
+    void openBoard(board)
+  }
 }
 
 const shortcuts: Record<string, () => void> = {
@@ -118,15 +150,21 @@ function handleShortcut(event: KeyboardEvent) {
   if (
     loading.value || switching.value || dialog.value || event.defaultPrevented || event.isComposing ||
     event.repeat || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey
-  ) return
+  ) {
+    return
+  }
 
   const target = event.target
   if (target instanceof HTMLElement && (
     target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')
-  )) return
+  )) {
+    return
+  }
 
   const action = shortcuts[event.key.toLowerCase()]
-  if (!action) return
+  if (!action) {
+    return
+  }
   event.preventDefault()
   action()
 }
@@ -177,6 +215,19 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           aria-hidden="true"
         />
         <button
+          v-if="activeBoard"
+          ref="groupsToggle"
+          class="groups-toggle"
+          type="button"
+          :aria-expanded="groupsOpen"
+          :aria-controls="groupsOpen ? 'board-groups-panel' : undefined"
+          :disabled="switching"
+          @click="groupsOpen = !groupsOpen"
+        >
+          <Group aria-hidden="true" />
+          Groups
+        </button>
+        <button
           class="find-button"
           type="button"
           aria-label="Find"
@@ -217,8 +268,11 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           v-model:pencil-style="pencilStyle"
           v-model:text-style="textStyle"
           :initial-shapes="activeBoard.scene"
+          :initial-groups="activeBoard.groups"
+          :groups-open="groupsOpen"
           :initial-offset="boardOffsets.get(activeBoard.id)"
           :initial-zoom="boardZoomLevels.get(activeBoard.id)"
+          @close-groups="closeGroups"
           @edit="editBoard"
           @viewport-move="boardOffsets.set(activeBoard.id, $event)"
           @viewport-zoom="boardZoomLevels.set(activeBoard.id, $event)"
@@ -430,6 +484,19 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
 
   &::before {
     @include liquid.chip(var(--color-brand-red), var(--pigment-red-depth));
+  }
+}
+
+.groups-toggle {
+  @include controls.button;
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  svg {
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
   }
 }
 

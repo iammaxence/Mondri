@@ -1,4 +1,4 @@
-import type { BoardScene } from '../../shared/boardScene'
+import type { BoardGroup, BoardScene } from '../../shared/boardScene'
 import type { WorkspacePigment } from './workspaceIdentity'
 import type { Board, BoardSummary, Workspace } from './workspaceTypes'
 
@@ -25,8 +25,8 @@ export const workspaceApi = {
   deleteWorkspace: (id: string, boardCount: number) => request(`/workspaces/${id}`, 'DELETE', { boardCount }),
   deleteBoard: (id: string) => request(`/boards/${id}`, 'DELETE'),
   board: (id: string) => request<Board>(`/boards/${id}`),
-  save: (id: string, revision: number, scene: BoardScene) =>
-    request<{ revision: number }>(`/boards/${id}/scene`, 'PUT', { revision, scene }),
+  save: (id: string, revision: number, scene: BoardScene, groups?: readonly BoardGroup[]) =>
+    request<{ revision: number }>(`/boards/${id}/scene`, 'PUT', { revision, scene, groups }),
   setIdentity: (id: string, pigments: readonly WorkspacePigment[]) =>
     request<{ pigments: readonly WorkspacePigment[] }>(`/workspaces/${id}`, 'PATCH', { pigments }),
   setBrief: (id: string, brief: string) => request(`/workspaces/${id}`, 'PATCH', { brief }),

@@ -62,7 +62,9 @@ function pointerPosition(event: PointerEvent): Point {
 }
 
 function begin(event: PointerEvent) {
-  if (event.button !== 0 || gesture.value) return
+  if (event.button !== 0 || gesture.value) {
+    return
+  }
 
   const surface = event.currentTarget as HTMLElement
   const target = event.target as HTMLElement
@@ -78,7 +80,9 @@ function begin(event: PointerEvent) {
 
 function move(event: PointerEvent) {
   const current = gesture.value
-  if (current?.id !== event.pointerId || !current.viewport) return
+  if (current?.id !== event.pointerId || !current.viewport) {
+    return
+  }
 
   const point = pointerPosition(event)
   emit('navigate', {
@@ -89,7 +93,9 @@ function move(event: PointerEvent) {
 
 function finish(event: PointerEvent) {
   const current = gesture.value
-  if (current?.id !== event.pointerId) return
+  if (current?.id !== event.pointerId) {
+    return
+  }
 
   if (current.viewport) {
     move(event)
@@ -108,7 +114,9 @@ function finish(event: PointerEvent) {
 }
 
 function cancel(event: PointerEvent) {
-  if (gesture.value?.id !== event.pointerId) return
+  if (gesture.value?.id !== event.pointerId) {
+    return
+  }
 
   stopGesture()
 }
@@ -122,12 +130,16 @@ function stopGesture() {
 }
 
 function toggleMinimap() {
-  if (isOpen.value) stopGesture()
+  if (isOpen.value) {
+    stopGesture()
+  }
   isOpen.value = !isOpen.value
 }
 
 function navigateByKey(event: KeyboardEvent) {
-  if (gesture.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (gesture.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return
+  }
 
   const { width, height } = props.viewportSize
   const steps: Partial<Record<string, Point>> = {
@@ -137,7 +149,9 @@ function navigateByKey(event: KeyboardEvent) {
     ArrowDown: { x: 0, y: -height / 2 },
   }
   const step = steps[event.key]
-  if (!step) return
+  if (!step) {
+    return
+  }
 
   event.preventDefault()
   emit('navigate', { x: props.offset.x + step.x, y: props.offset.y + step.y })

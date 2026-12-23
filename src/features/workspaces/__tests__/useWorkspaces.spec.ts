@@ -32,7 +32,7 @@ describe('Board navigation', () => {
     expect(switched).toBe(false)
     expect(app.activeBoard.value?.id).toBe(first.id)
     expect(app.saveError.value).toBe('Storage unavailable')
-    expect(save).toHaveBeenCalledWith(first.id, 0, draft)
+    expect(save).toHaveBeenCalledWith(first.id, 0, draft, undefined)
     expect(getBoard).toHaveBeenCalledExactlyOnceWith(first.id)
   })
   it('should store a new board under the chosen workspace when another workspace is active', async () => {

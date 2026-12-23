@@ -22,7 +22,9 @@ export function createShapeNode(shape: BoardShape): Konva.Shape {
   }
   const Node = shapeNodes[shape.kind]
   const node = new Node(style)
-  if (shape.kind === 'diamond') node.sceneFunc(drawDiamond)
+  if (shape.kind === 'diamond') {
+    node.sceneFunc(drawDiamond)
+  }
   applyShapeBounds(node, shape)
   return node
 }
@@ -54,8 +56,11 @@ export function applyShapeBounds(node: Konva.Shape, bounds: ShapeBounds): void {
   node.position(centered
     ? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
     : { x: bounds.x, y: bounds.y })
-  if (node instanceof Konva.Circle) node.radius(bounds.width / 2)
-  else node.size({ width: bounds.width, height: bounds.height })
+  if (node instanceof Konva.Circle) {
+    node.radius(bounds.width / 2)
+  } else {
+    node.size({ width: bounds.width, height: bounds.height })
+  }
 }
 
 export function createStrokeNode(stroke: BoardStroke): Konva.Shape {
@@ -130,7 +135,9 @@ export function applyTextNode(node: Konva.Text, label: BoardText) {
 
 export function reflowTextNode(node: Konva.Text) {
   const scale = node.scale()
-  if (scale.x === 1 && scale.y === 1) return
+  if (scale.x === 1 && scale.y === 1) {
+    return
+  }
 
   const width = Math.max(minimumTextWidth, node.fontSize(), node.width() * scale.x)
   node.setAttrs({ width, scaleX: 1, scaleY: 1 })

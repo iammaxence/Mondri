@@ -256,3 +256,55 @@ test('should restore text with its size and alignment when a board reloads', asy
     await api.close()
   }
 })
+
+
+test('should restore group membership for shapes, strokes and text when the board is reloaded', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Groups' })
+    const path = `/boards/${workspace.boards[0].id}`
+    const scene = [
+      { id: 'box', kind: 'rectangle', x: 0, y: 0, width: 40, height: 40, groupId: 'diagram' },
+      { id: 'ink', kind: 'stroke', x: 20, y: 20, strokeWidth: 3, color: '#18181b', points: [{ x: 0, y: 0 }], groupId: 'diagram' },
+      { id: 'label', kind: 'text', x: 15, y: 30, width: 200, height: 20, text: 'API', fontSize: 16, alignment: 'left', groupId: 'diagram' },
+    ]
+    assert.equal((await api.request(path + '/scene', 'PUT', { revision: 0, scene })).status, 200)
+
+    // When
+    const { body: board } = await api.request(path)
+
+    // Then
+    assert.deepEqual(board.scene, scene)
+  } finally {
+    await api.close()
+  }
+})
+
+test('should preserve element and group names when a legacy scene is saved with names', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Named groups' })
+    const path = `/boards/${workspace.boards[0].id}`
+    const old = [
+      { id: 'a', kind: 'rectangle', x: 0, y: 0, width: 40, height: 40, groupId: 'diagram' },
+      { id: 'b', kind: 'circle', x: 60, y: 0, width: 40, height: 40, groupId: 'diagram' },
+    ]
+    await api.request(path + '/scene', 'PUT', { revision: 0, scene: old })
+    const { body: legacy } = await api.request(path)
+    const scene = legacy.scene.map((element, index) => ({ ...element, name: ['Gateway', 'Database'][index] }))
+    const groups = [{ id: 'diagram', name: 'Backend' }]
+
+    // When
+    const saved = await api.request(path + '/scene', 'PUT', { revision: legacy.revision, scene, groups })
+
+    // Then
+    assert.equal(saved.status, 200)
+    const { body: board } = await api.request(path)
+    assert.deepEqual(board.scene, scene)
+    assert.deepEqual(board.groups, groups)
+  } finally {
+    await api.close()
+  }
+})

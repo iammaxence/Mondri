@@ -1,18 +1,25 @@
 <script setup lang="ts">
-import { Trash2 } from '@lucide/vue'
+import { Group, Plus, Trash2, Ungroup } from '@lucide/vue'
 import { onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 import type { Point } from './shapes'
 
-const props = defineProps<{ position: Point; selectionSize: number }>()
-const emit = defineEmits<{ remove: []; dismiss: []; cancel: [] }>()
+const props = defineProps<{
+  position: Point
+  selectionSize: number
+  canGroup: boolean
+  canUngroup: boolean
+  canAddToGroup: boolean
+}>()
+const emit = defineEmits<{ remove: []; dismiss: []; cancel: []; group: []; ungroup: []; addToGroup: [] }>()
 const menu = useTemplateRef<HTMLDivElement>('menu')
-const action = useTemplateRef<HTMLButtonElement>('action')
 const position = shallowRef(props.position)
 
 function fitMenu() {
   const panel = menu.value
   const viewport = panel?.parentElement
-  if (!panel || !viewport) return
+  if (!panel || !viewport) {
+    return
+  }
 
   position.value = {
     x: Math.max(0, Math.min(props.position.x, viewport.clientWidth - panel.offsetWidth)),
@@ -33,6 +40,16 @@ function handleKeydown(event: KeyboardEvent) {
   } else if (event.key === 'Delete') {
     event.preventDefault()
     emit('remove')
+  } else if (
+    event.key.toLowerCase() === 'g' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+    !event.isComposing && !event.repeat
+  ) {
+    event.preventDefault()
+    if (event.shiftKey && props.canUngroup) {
+      emit('ungroup')
+    } else if (!event.shiftKey && props.canGroup) {
+      emit('group')
+    }
   }
 }
 
@@ -40,7 +57,7 @@ watch(() => props.position, fitMenu, { flush: 'post' })
 
 onMounted(() => {
   fitMenu()
-  action.value?.focus({ preventScroll: true })
+  menu.value?.querySelector('button')?.focus({ preventScroll: true })
   document.addEventListener('pointerdown', dismissOutside)
 })
 
@@ -58,7 +75,42 @@ onUnmounted(() => document.removeEventListener('pointerdown', dismissOutside))
     @contextmenu.prevent
   >
     <button
-      ref="action"
+      v-if="canGroup"
+      type="button"
+      aria-keyshortcuts="G"
+      @click="emit('group')"
+    >
+      <Group
+        :size="18"
+        aria-hidden="true"
+      />
+      Group
+    </button>
+    <button
+      v-if="canAddToGroup"
+      type="button"
+      @click="emit('addToGroup')"
+    >
+      <Plus
+        :size="18"
+        aria-hidden="true"
+      />
+      Add to group
+    </button>
+    <button
+      v-if="canUngroup"
+      type="button"
+      aria-keyshortcuts="Shift+G"
+      @click="emit('ungroup')"
+    >
+      <Ungroup
+        :size="18"
+        aria-hidden="true"
+      />
+      Ungroup
+    </button>
+    <button
+      class="delete-action"
       type="button"
       @click="emit('remove')"
     >
@@ -94,8 +146,17 @@ onUnmounted(() => document.removeEventListener('pointerdown', dismissOutside))
     inline-size: 100%;
     padding: var(--space-2) var(--space-3);
     background: transparent;
-    color: var(--color-danger);
+    color: var(--color-text-primary);
     font-size: var(--font-size-label);
+
+    &:hover,
+    &:focus-visible {
+      background: var(--color-selection);
+    }
+  }
+
+  .delete-action {
+    color: var(--color-danger);
 
     &:hover,
     &:focus-visible {

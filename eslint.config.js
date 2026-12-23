@@ -9,6 +9,7 @@ export default defineConfig([
   js.configs.recommended,
   ...ts.configs.recommended,
   ...vue.configs['flat/recommended'],
+  { rules: { curly: ['error', 'all'] } },
   {
     files: ['**/*.vue'],
     languageOptions: {

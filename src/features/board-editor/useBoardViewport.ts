@@ -28,7 +28,9 @@ export function useBoardViewport(
   }
 
   function setOffset(next: Point) {
-    if (offset.value.x === next.x && offset.value.y === next.y) return
+    if (offset.value.x === next.x && offset.value.y === next.y) {
+      return
+    }
 
     offset.value = next
     layer?.position(next)
@@ -37,7 +39,9 @@ export function useBoardViewport(
 
   function setZoom(requested: number, anchor: Point) {
     const next = Math.min(maximumZoom, Math.max(minimumZoom, requested))
-    if (zoom.value === next) return
+    if (zoom.value === next) {
+      return
+    }
 
     const nextOffset = zoomAround(anchor, offset.value, zoom.value, next)
     zoom.value = next
@@ -51,12 +55,16 @@ export function useBoardViewport(
   }
 
   function stopDrag(event?: PointerEvent) {
-    if (!drag || (event && event.pointerId !== drag.pointerId)) return
+    if (!drag || (event && event.pointerId !== drag.pointerId)) {
+      return
+    }
 
     const { host, pointerId } = drag
     drag = undefined
     isDragging.value = false
-    if (host.hasPointerCapture(pointerId)) host.releasePointerCapture(pointerId)
+    if (host.hasPointerCapture(pointerId)) {
+      host.releasePointerCapture(pointerId)
+    }
   }
 
   function leavePan() {
@@ -65,7 +73,9 @@ export function useBoardViewport(
   }
 
   function startDrag(event: PointerEvent) {
-    if (!isPanning.value || drag || event.button !== 0) return
+    if (!isPanning.value || drag || event.button !== 0) {
+      return
+    }
 
     const host = event.currentTarget as HTMLElement
     host.setPointerCapture(event.pointerId)
@@ -78,7 +88,9 @@ export function useBoardViewport(
   }
 
   function moveDrag(event: PointerEvent) {
-    if (drag?.pointerId !== event.pointerId) return
+    if (drag?.pointerId !== event.pointerId) {
+      return
+    }
 
     const lastPoint = { x: event.clientX, y: event.clientY }
     const delta = { x: lastPoint.x - drag.lastPoint.x, y: lastPoint.y - drag.lastPoint.y }
@@ -87,7 +99,9 @@ export function useBoardViewport(
   }
 
   function scroll(event: WheelEvent, zoomAnchor?: Point) {
-    if (event.metaKey || event.altKey || event.shiftKey) return
+    if (event.metaKey || event.altKey || event.shiftKey) {
+      return
+    }
 
     const host = event.currentTarget as HTMLElement
     const mode = event.deltaMode
@@ -96,7 +110,9 @@ export function useBoardViewport(
       : 1
     const xUnit = mode === WheelEvent.DOM_DELTA_PAGE ? host.clientWidth : lineHeight
     const yUnit = mode === WheelEvent.DOM_DELTA_PAGE ? host.clientHeight : lineHeight
-    if (!event.deltaX && !event.deltaY) return
+    if (!event.deltaX && !event.deltaY) {
+      return
+    }
 
     event.preventDefault()
     if (event.ctrlKey || zoomAnchor) {

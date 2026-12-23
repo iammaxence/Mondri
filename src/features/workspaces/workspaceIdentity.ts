@@ -37,6 +37,8 @@ export function workspaceIdentityTokens(pigments?: readonly WorkspacePigment[]) 
 }
 
 export function toggleWorkspacePigment(pigments: readonly WorkspacePigment[], pigment: WorkspacePigment) {
-  if (!pigments.includes(pigment)) return [...pigments, pigment]
+  if (!pigments.includes(pigment)) {
+    return [...pigments, pigment]
+  }
   return pigments.length === 1 ? pigments : pigments.filter(item => item !== pigment)
 }

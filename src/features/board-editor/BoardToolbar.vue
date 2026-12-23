@@ -50,7 +50,9 @@ let observer: ResizeObserver | undefined
 function fit(candidate = position.value) {
   const bar = toolbar.value
   const viewport = bar?.parentElement
-  if (!bar || !viewport || !viewport.clientWidth || !viewport.clientHeight) return
+  if (!bar || !viewport || !viewport.clientWidth || !viewport.clientHeight) {
+    return
+  }
 
   const { offsetWidth: width, offsetHeight: height } = bar
   const start = candidate ?? { x: 12, y: (viewport.clientHeight - height) / 2 }
@@ -64,7 +66,9 @@ function fitPicker() {
   const panel = picker.value
   const anchor = panelAnchor()
   const viewport = toolbar.value?.parentElement
-  if (!panel || !anchor || !viewport) return
+  if (!panel || !anchor || !viewport) {
+    return
+  }
 
   const area = viewport.getBoundingClientRect()
   const button = anchor.getBoundingClientRect()
@@ -87,7 +91,9 @@ function fitPicker() {
 function closePicker(restoreFocus = false) {
   const anchor = panelAnchor()
   openPanel.value = undefined
-  if (restoreFocus) anchor?.focus()
+  if (restoreFocus) {
+    anchor?.focus()
+  }
 }
 
 async function togglePicker() {
@@ -119,19 +125,27 @@ async function showTextSettings(focus = false) {
   openPanel.value = 'text'
   await nextTick()
   fitPicker()
-  if (focus) picker.value?.querySelector('button')?.focus()
+  if (focus) {
+    picker.value?.querySelector('button')?.focus()
+  }
 }
 
 async function toggleText() {
   const close = props.textActive && textOpen.value
   emit('chooseText')
-  if (close) closePicker()
-  else await showTextSettings(true)
+  if (close) {
+    closePicker()
+  } else {
+    await showTextSettings(true)
+  }
 }
 
 watch(() => props.textSettingsTarget, (target) => {
-  if (target) void showTextSettings()
-  else if (!props.textActive && textOpen.value) closePicker()
+  if (target) {
+    void showTextSettings()
+  } else if (!props.textActive && textOpen.value) {
+    closePicker()
+  }
 })
 
 defineExpose({ showTextSettings })
@@ -156,7 +170,9 @@ function chooseShape(kind: ShapeKind) {
 }
 
 function dismissPickerOnFocusExit(event: FocusEvent) {
-  if (textOpen.value && props.textSettingsTarget) return
+  if (textOpen.value && props.textSettingsTarget) {
+    return
+  }
 
   const target = event.relatedTarget
   if (!(target instanceof Node) || !picker.value?.contains(target)) {
@@ -165,14 +181,18 @@ function dismissPickerOnFocusExit(event: FocusEvent) {
 }
 
 function dismissOutsidePicker(event: PointerEvent) {
-  if (!openPanel.value || (textOpen.value && props.textSettingsTarget) || !(event.target instanceof Node)) return
+  if (!openPanel.value || (textOpen.value && props.textSettingsTarget) || !(event.target instanceof Node)) {
+    return
+  }
   if (!picker.value?.contains(event.target) && !panelAnchor()?.contains(event.target)) {
     closePicker()
   }
 }
 
 function startDrag(event: PointerEvent) {
-  if (event.button !== 0 || drag || !position.value) return
+  if (event.button !== 0 || drag || !position.value) {
+    return
+  }
   closePicker()
   const grip = event.currentTarget as HTMLButtonElement
   grip.setPointerCapture(event.pointerId)
@@ -184,7 +204,9 @@ function startDrag(event: PointerEvent) {
 }
 
 function moveDrag(event: PointerEvent) {
-  if (drag?.pointerId !== event.pointerId) return
+  if (drag?.pointerId !== event.pointerId) {
+    return
+  }
   fit({
     x: drag.origin.x + event.clientX - drag.start.x,
     y: drag.origin.y + event.clientY - drag.start.y,
@@ -192,12 +214,16 @@ function moveDrag(event: PointerEvent) {
 }
 
 function stopDrag(event: PointerEvent) {
-  if (drag?.pointerId === event.pointerId) drag = undefined
+  if (drag?.pointerId === event.pointerId) {
+    drag = undefined
+  }
 }
 
 function moveByKey(event: KeyboardEvent) {
   const offset = keyOffsets[event.key]
-  if (!offset || !position.value) return
+  if (!offset || !position.value) {
+    return
+  }
   event.preventDefault()
   closePicker()
   fit({ x: position.value.x + offset.x, y: position.value.y + offset.y })
@@ -212,11 +238,15 @@ async function toggleOrientation() {
 
 onMounted(() => {
   const viewport = toolbar.value?.parentElement
-  if (!viewport) return
+  if (!viewport) {
+    return
+  }
   fit()
   observer = new ResizeObserver(() => {
     fit()
-    if (openPanel.value) void nextTick(fitPicker)
+    if (openPanel.value) {
+      void nextTick(fitPicker)
+    }
   })
   observer.observe(viewport)
   document.addEventListener('pointerdown', dismissOutsidePicker)

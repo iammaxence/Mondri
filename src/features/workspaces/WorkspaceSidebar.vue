@@ -41,10 +41,14 @@ function cancelRowClick() {
 }
 
 function saveOnOutsideClick(event: MouseEvent) {
-  if (!renaming.value || !(event.target instanceof Node)) return
+  if (!renaming.value || !(event.target instanceof Node)) {
+    return
+  }
 
   const form = sidebar.value?.querySelector<HTMLFormElement>('.rename-field')
-  if (form && !form.contains(event.target)) void saveRename(form, false)
+  if (form && !form.contains(event.target)) {
+    void saveRename(form, false)
+  }
 }
 
 onMounted(() => document.addEventListener('click', saveOnOutsideClick))
@@ -55,13 +59,19 @@ onUnmounted(() => {
 
 function activateRow(event: MouseEvent, action: () => void) {
   cancelRowClick()
-  if (event.detail === 0) action()
-  if (event.detail === 1) rowClick = setTimeout(action, 250)
+  if (event.detail === 0) {
+    action()
+  }
+  if (event.detail === 1) {
+    rowClick = setTimeout(action, 250)
+  }
 }
 
 async function startRename(target: WorkspaceEntry) {
   cancelRowClick()
-  if (savingName.value) return
+  if (savingName.value) {
+    return
+  }
 
   renaming.value = target
   nameDraft.value = target.entry.name
@@ -74,7 +84,9 @@ async function startRename(target: WorkspaceEntry) {
 
 async function endRename(row: HTMLElement | null, restoreFocus = true) {
   renaming.value = undefined
-  if (!restoreFocus) return
+  if (!restoreFocus) {
+    return
+  }
 
   await nextTick()
   row?.querySelector<HTMLElement>('.entry-name')?.focus()
@@ -82,7 +94,9 @@ async function endRename(row: HTMLElement | null, restoreFocus = true) {
 
 async function saveRename(form: HTMLFormElement, restoreFocus: boolean) {
   const target = renaming.value
-  if (!target || savingName.value) return
+  if (!target || savingName.value) {
+    return
+  }
 
   const name = nameDraft.value.trim()
   if (!name) {
@@ -99,7 +113,9 @@ async function saveRename(form: HTMLFormElement, restoreFocus: boolean) {
   savingName.value = true
   const saved = await props.renameEntry(target, name)
   savingName.value = false
-  if (saved) await endRename(row, restoreFocus)
+  if (saved) {
+    await endRename(row, restoreFocus)
+  }
 }
 
 function submitRename(event: SubmitEvent) {
@@ -107,20 +123,29 @@ function submitRename(event: SubmitEvent) {
 }
 
 function cancelRename(event: KeyboardEvent) {
-  if (!savingName.value) void endRename((event.currentTarget as HTMLElement).closest<HTMLElement>('.sidebar-row'))
+  if (!savingName.value) {
+    void endRename((event.currentTarget as HTMLElement).closest<HTMLElement>('.sidebar-row'))
+  }
 }
 
 watch([() => props.workspaceId, () => props.boardId], ([workspaceId]) => {
-  if (workspaceId) expanded.value.add(workspaceId)
+  if (workspaceId) {
+    expanded.value.add(workspaceId)
+  }
 }, { immediate: true })
 
 watch(() => props.revealWorkspaceId, (id) => {
-  if (id) expanded.value.add(id)
+  if (id) {
+    expanded.value.add(id)
+  }
 }, { immediate: true })
 
 function toggleWorkspace(id: string) {
-  if (expanded.value.has(id)) expanded.value.delete(id)
-  else expanded.value.add(id)
+  if (expanded.value.has(id)) {
+    expanded.value.delete(id)
+  } else {
+    expanded.value.add(id)
+  }
 }
 </script>
 

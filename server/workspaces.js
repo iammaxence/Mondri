@@ -30,25 +30,36 @@ function pigmentsFrom(value) {
     !Array.isArray(value) || !value.length ||
     !value.every(pigment => workspacePigments.has(pigment)) ||
     new Set(value).size !== value.length
-  ) throw new RequestError(400, 'Choose at least one pigment, with no duplicates.')
+  ) {
+    throw new RequestError(400, 'Choose at least one pigment, with no duplicates.')
+  }
   return value
 }
 
 const finite = value => typeof value === 'number' && Number.isFinite(value)
 
 function sceneFrom(value) {
-  if (!Array.isArray(value)) throw new RequestError(400, 'Invalid board scene.')
+  if (!Array.isArray(value)) {
+    throw new RequestError(400, 'Invalid board scene.')
+  }
   const ids = new Set()
   return value.map(shape => {
     if (!shape || typeof shape.id !== 'string' || !shape.id || ids.has(shape.id)) {
       throw new RequestError(400, 'Invalid element in board scene.')
     }
     ids.add(shape.id)
-    const { rotation } = shape
+    const { rotation, groupId, name } = shape
     if (rotation !== undefined && !finite(rotation)) {
       throw new RequestError(400, 'Invalid element rotation.')
     }
-    const angle = rotation === undefined ? {} : { rotation }
+    if (groupId !== undefined && (typeof groupId !== 'string' || !groupId.trim() || groupId.length > 120)) {
+      throw new RequestError(400, 'Invalid element group.')
+    }
+    const placement = {
+      ...(name === undefined ? {} : { name: nameFrom(name) }),
+      ...(rotation === undefined ? {} : { rotation }),
+      ...(groupId === undefined ? {} : { groupId }),
+    }
 
     if (shape.kind === 'text') {
       const { id, kind, x, y, width, height, text, fontSize, alignment } = shape
@@ -56,9 +67,11 @@ function sceneFrom(value) {
         ![x, y, width, height, fontSize].every(finite) || width <= 0 || height <= 0 || fontSize <= 0 ||
         typeof text !== 'string' || !text.trim() || text.length > 20000 ||
         !['left', 'center', 'right'].includes(alignment)
-      ) throw new RequestError(400, 'Invalid text in board scene.')
+      ) {
+        throw new RequestError(400, 'Invalid text in board scene.')
+      }
 
-      return { id, kind, x, y, width, height, text, fontSize, alignment, ...angle }
+      return { id, kind, x, y, width, height, text, fontSize, alignment, ...placement }
     }
 
     if (shape.kind === 'stroke') {
@@ -67,9 +80,11 @@ function sceneFrom(value) {
         ![x, y].every(finite) || !finite(strokeWidth) || strokeWidth <= 0 ||
         typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color) ||
         !Array.isArray(points) || !points.length || !points.every(point => point && finite(point.x) && finite(point.y))
-      ) throw new RequestError(400, 'Invalid pencil stroke in board scene.')
+      ) {
+        throw new RequestError(400, 'Invalid pencil stroke in board scene.')
+      }
 
-      return { id, kind, x, y, ...angle, strokeWidth, color, points: points.map(({ x, y }) => ({ x, y })) }
+      return { id, kind, x, y, ...placement, strokeWidth, color, points: points.map(({ x, y }) => ({ x, y })) }
     }
 
     if (
@@ -77,9 +92,11 @@ function sceneFrom(value) {
       ![shape.x, shape.y, shape.width, shape.height].every(finite) ||
       shape.width <= 0 || shape.height <= 0 ||
       (shape.kind === 'circle' && shape.width !== shape.height)
-    ) throw new RequestError(400, 'Invalid shape in board scene.')
+    ) {
+      throw new RequestError(400, 'Invalid shape in board scene.')
+    }
     const { id, kind, x, y, width, height } = shape
-    return { id, kind, x, y, width, height, ...angle }
+    return { id, kind, x, y, width, height, ...placement }
   })
 }
 
@@ -91,7 +108,9 @@ async function jsonBody(request) {
   let size = 0
   for await (const chunk of request) {
     size += chunk.length
-    if (size > 8 * 1024 * 1024) throw new RequestError(413, 'Board payload is too large.')
+    if (size > 8 * 1024 * 1024) {
+      throw new RequestError(413, 'Board payload is too large.')
+    }
     chunks.push(chunk)
   }
   let body
@@ -154,7 +173,9 @@ export function createWorkspaceServer(filename) {
 
   function requireRecord(query, id) {
     const row = query.get(id)
-    if (!row) throw new RequestError(404, 'Workspace or board not found.')
+    if (!row) {
+      throw new RequestError(404, 'Workspace or board not found.')
+    }
     return row
   }
 
@@ -206,11 +227,15 @@ export function createWorkspaceServer(filename) {
       }
       if (Object.hasOwn(patch, 'name')) {
         const name = nameFrom(patch.name)
-        if (!setWorkspaceName.run(name, workspaceRoute[1]).changes) throw new RequestError(404, 'Workspace not found.')
+        if (!setWorkspaceName.run(name, workspaceRoute[1]).changes) {
+          throw new RequestError(404, 'Workspace not found.')
+        }
         return [200, { name }]
       }
       const brief = textFrom(patch.brief)
-      if (!setBrief.run(brief, workspaceRoute[1]).changes) throw new RequestError(404, 'Workspace not found.')
+      if (!setBrief.run(brief, workspaceRoute[1]).changes) {
+        throw new RequestError(404, 'Workspace not found.')
+      }
       return [200, { brief }]
     }
     if (workspaceRoute && method === 'DELETE' && !workspaceRoute[2]) {
@@ -242,23 +267,48 @@ export function createWorkspaceServer(filename) {
     }
     if (boardRoute && method === 'GET' && !boardRoute[2]) {
       const board = requireRecord(getBoard, boardRoute[1])
-      return [200, { ...board, scene: JSON.parse(board.scene) }]
+      const stored = JSON.parse(board.scene)
+      const content = Array.isArray(stored) ? { scene: stored } : stored
+      return [200, { ...board, ...content }]
     }
     if (boardRoute && method === 'PATCH' && !boardRoute[2]) {
       const patch = await jsonBody(request)
       if (Object.hasOwn(patch, 'name')) {
         const name = nameFrom(patch.name)
-        if (!setBoardName.run(name, boardRoute[1]).changes) throw new RequestError(404, 'Board not found.')
+        if (!setBoardName.run(name, boardRoute[1]).changes) {
+          throw new RequestError(404, 'Board not found.')
+        }
         return [200, { name }]
       }
       const instructions = textFrom(patch.instructions)
-      if (!setInstructions.run(instructions, boardRoute[1]).changes) throw new RequestError(404, 'Board not found.')
+      if (!setInstructions.run(instructions, boardRoute[1]).changes) {
+        throw new RequestError(404, 'Board not found.')
+      }
       return [200, { instructions }]
     }
     if (boardRoute && method === 'PUT' && boardRoute[2]) {
-      const { revision, scene } = await jsonBody(request)
-      if (!Number.isSafeInteger(revision) || revision < 0) throw new RequestError(400, 'Invalid board revision.')
-      const result = setScene.run(JSON.stringify(sceneFrom(scene)), boardRoute[1], revision)
+      const { revision, scene, groups } = await jsonBody(request)
+      if (!Number.isSafeInteger(revision) || revision < 0) {
+        throw new RequestError(400, 'Invalid board revision.')
+      }
+      const elements = sceneFrom(scene)
+      let content = elements
+      if (groups !== undefined) {
+        const referenced = new Set(elements.map(element => element.groupId))
+        const ids = new Set()
+        if (!Array.isArray(groups)) {
+          throw new RequestError(400, 'Invalid board groups.')
+        }
+        const records = groups.map(group => {
+          if (!group || typeof group.id !== 'string' || !referenced.has(group.id) || ids.has(group.id)) {
+            throw new RequestError(400, 'Invalid board group.')
+          }
+          ids.add(group.id)
+          return { id: group.id, name: nameFrom(group.name) }
+        })
+        content = { scene: elements, groups: records }
+      }
+      const result = setScene.run(JSON.stringify(content), boardRoute[1], revision)
       if (!result.changes) {
         requireRecord(getBoard, boardRoute[1])
         throw new RequestError(409, 'This board changed elsewhere. Your edits are still open here.')
@@ -275,7 +325,9 @@ export function createWorkspaceServer(filename) {
       [status, body] = await route(request)
     } catch (error) {
       status = error instanceof RequestError ? error.status : 500
-      if (status === 500) console.error(error)
+      if (status === 500) {
+        console.error(error)
+      }
       body = { message: status === 500 ? 'Mondri could not access its local storage.' : error.message }
     }
     response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -288,5 +340,7 @@ export function createWorkspaceServer(filename) {
 if (import.meta.main) {
   const server = createWorkspaceServer(process.env.MONDRI_DATABASE ?? '/data/mondri.sqlite')
   server.listen(Number(process.env.MONDRI_PORT ?? 3000), process.env.MONDRI_BIND ?? '0.0.0.0')
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close())
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => server.close())
+  }
 }

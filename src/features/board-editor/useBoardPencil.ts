@@ -33,7 +33,9 @@ export function useBoardPencil(
   }
 
   function begin(event: PointerEvent) {
-    if (!layer || gesture || event.button !== 0) return
+    if (!layer || gesture || event.button !== 0) {
+      return
+    }
 
     const host = event.currentTarget as HTMLElement
     host.setPointerCapture(event.pointerId)
@@ -51,33 +53,47 @@ export function useBoardPencil(
     const point = relativePoint(boardPoint(event, current.host), current.origin)
     const previous = current.points.at(-1)!
     const distance = Math.hypot(point.x - previous.x, point.y - previous.y)
-    if (!distance || distance < spacing) return
+    if (!distance || distance < spacing) {
+      return
+    }
 
-    if (current.points.length === 1) current.coordinates.length = 2
+    if (current.points.length === 1) {
+      current.coordinates.length = 2
+    }
     current.points.push(point)
     current.coordinates.push(point.x, point.y)
   }
 
   function move(event: PointerEvent) {
-    if (gesture?.pointerId !== event.pointerId) return
+    if (gesture?.pointerId !== event.pointerId) {
+      return
+    }
 
     const input = event.getCoalescedEvents?.()
-    for (const sample of input?.length ? input : [event]) append(gesture, sample, 0.75 / zoom.value)
+    for (const sample of input?.length ? input : [event]) {
+      append(gesture, sample, 0.75 / zoom.value)
+    }
     gesture.preview.points(gesture.coordinates)
     gesture.preview.getLayer()?.batchDraw()
   }
 
   function cancel(event?: PointerEvent) {
-    if (!gesture || (event && gesture.pointerId !== event.pointerId)) return
+    if (!gesture || (event && gesture.pointerId !== event.pointerId)) {
+      return
+    }
 
     const { preview, host, pointerId } = gesture
     gesture = undefined
     preview.destroy()
-    if (host.hasPointerCapture(pointerId)) host.releasePointerCapture(pointerId)
+    if (host.hasPointerCapture(pointerId)) {
+      host.releasePointerCapture(pointerId)
+    }
   }
 
   function finish(event: PointerEvent) {
-    if (gesture?.pointerId !== event.pointerId) return
+    if (gesture?.pointerId !== event.pointerId) {
+      return
+    }
 
     append(gesture, event, 0)
     const { origin, style: strokeStyle, points } = gesture

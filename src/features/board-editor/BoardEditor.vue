@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Konva from 'konva'
 import { computed, ref, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import BoardGroupsPanel from './BoardGroupsPanel.vue'
 import BoardMinimap from './BoardMinimap.vue'
 import BoardTextInput from './BoardTextInput.vue'
 import BoardZoom from './BoardZoom.vue'
@@ -14,10 +15,11 @@ import { defaultPencilStyle } from './pencil'
 import { useBoardPencil } from './useBoardPencil'
 import { useBoardViewport } from './useBoardViewport'
 import type { Point, ShapeKind } from './shapes'
-import type { BoardScene, BoardText, PencilStyle, TextStyle } from '../../shared/boardScene'
+import type { BoardGroup, BoardScene, BoardText, PencilStyle, TextStyle } from '../../shared/boardScene'
 
-const props = withDefaults(defineProps<{ initialShapes?: BoardScene; initialOffset?: Point; initialZoom?: number }>(), {
+const props = withDefaults(defineProps<{ initialShapes?: BoardScene; initialGroups?: readonly BoardGroup[]; groupsOpen?: boolean; initialOffset?: Point; initialZoom?: number }>(), {
   initialShapes: () => [],
+  initialGroups: () => [],
   initialOffset: () => ({ x: 0, y: 0 }),
   initialZoom: 1,
 })
@@ -27,7 +29,7 @@ const isText = ref(false)
 const textDraft = shallowRef<BoardText>()
 const textValue = ref('')
 const isPencil = ref(false)
-const emit = defineEmits<{ edit: [scene: BoardScene]; viewportMove: [offset: Point]; viewportZoom: [zoom: number] }>()
+const emit = defineEmits<{ edit: [scene: BoardScene, groups: readonly BoardGroup[]]; closeGroups: []; viewportMove: [offset: Point]; viewportZoom: [zoom: number] }>()
 const editor = useTemplateRef<HTMLDivElement>('editor')
 const toolbar = useTemplateRef<InstanceType<typeof BoardToolbar>>('toolbar')
 const host = useTemplateRef<HTMLDivElement>('host')
@@ -40,6 +42,14 @@ const {
 }, { initial: props.initialZoom, onChange: value => emit('viewportZoom', value) })
 const {
   scene,
+  groups,
+  selectedIds,
+  looseSelection,
+  renameElement,
+  renameGroup,
+  addSelectionToGroup,
+  removeGroupMember,
+  reveal,
   selectedText,
   isPlacingShape,
   prepareShape,
@@ -52,17 +62,23 @@ const {
   cancelMarquee,
   deleteSelection,
   selectionSize,
+  grouping,
+  groupSelection,
+  addToGroup,
+  ungroupSelection,
+  openSelectionMenu,
   closeShapeMenu,
   shapeMenuPosition,
-} = useBoardShapes(props.initialShapes, computed(() => isPanning.value || isPencil.value || isText.value), scene => emit('edit', scene))
+} = useBoardShapes(props.initialShapes, computed(() => isPanning.value || isPencil.value || isText.value), (scene, groups) => emit('edit', scene, groups), props.initialGroups)
 const toolbarTextStyle = computed({
   get: () => selectedText.value
     ? { fontSize: selectedText.value.fontSize, alignment: selectedText.value.alignment }
     : textStyle.value,
   set: (format: TextStyle) => {
     const text = selectedText.value
-    if (!text) textStyle.value = format
-    else if (text.fontSize !== format.fontSize || text.alignment !== format.alignment) {
+    if (!text) {
+      textStyle.value = format
+    } else if (text.fontSize !== format.fontSize || text.alignment !== format.alignment) {
       saveText({ ...text, ...format })
     }
   },
@@ -92,20 +108,28 @@ function openTextEditor(element: BoardText) {
   textStyle.value = { fontSize: element.fontSize, alignment: element.alignment }
   textValue.value = element.text
   textDraft.value = element
-  if (element.text) setTextVisible(element.id, false)
+  if (element.text) {
+    setTextVisible(element.id, false)
+  }
 }
 
 function finishText(save = true) {
   const draft = textDraft.value
   textDraft.value = undefined
   isText.value = false
-  if (!draft) return
+  if (!draft) {
+    return
+  }
 
-  if (draft.text) setTextVisible(draft.id, true)
+  if (draft.text) {
+    setTextVisible(draft.id, true)
+  }
   const { fontSize, alignment } = textStyle.value
   const text = textValue.value
   const changed = text !== draft.text || fontSize !== draft.fontSize || alignment !== draft.alignment
-  if (save && text.trim() && changed) saveText({ ...draft, text, fontSize, alignment })
+  if (save && text.trim() && changed) {
+    saveText({ ...draft, text, fontSize, alignment })
+  }
 }
 
 function commitText() {
@@ -119,7 +143,9 @@ function cancelText() {
 }
 
 function handleTextClick(event: MouseEvent) {
-  if (!isText.value || textDraft.value || event.button !== 0 || !host.value) return
+  if (!isText.value || textDraft.value || event.button !== 0 || !host.value) {
+    return
+  }
 
   const { left, top } = host.value.getBoundingClientRect()
   const position = { x: event.clientX - left, y: event.clientY - top }
@@ -134,10 +160,14 @@ function handleTextClick(event: MouseEvent) {
 }
 
 function finishTextOnOutsideClick(event: PointerEvent) {
-  if (!textDraft.value || !(event.target instanceof Element)) return
+  if (!textDraft.value || !(event.target instanceof Element)) {
+    return
+  }
 
   const control = event.target.closest('.board-text-input, .board-toolbar, .shape-picker')
-  if (!control || !editor.value?.contains(control)) finishText()
+  if (!control || !editor.value?.contains(control)) {
+    finishText()
+  }
 }
 
 function choosePencil() {
@@ -162,22 +192,34 @@ function choosePan() {
 }
 
 function handleCanvasPointerdown(event: PointerEvent) {
-  if (event.button !== 0) return
+  if (event.button !== 0) {
+    return
+  }
 
   focusCanvas()
-  if (isPencil.value) pencil.begin(event)
-  else if (selectedText.value) void toolbar.value?.showTextSettings()
-  else startDrag(event)
+  if (isPencil.value) {
+    pencil.begin(event)
+  } else if (selectedText.value) {
+    void toolbar.value?.showTextSettings()
+  } else {
+    startDrag(event)
+  }
 }
 
 function movePointer(event: PointerEvent) {
-  if (isPencil.value) pencil.move(event)
-  else moveDrag(event)
+  if (isPencil.value) {
+    pencil.move(event)
+  } else {
+    moveDrag(event)
+  }
 }
 
 function finishPointer(event: PointerEvent) {
-  if (isPencil.value) pencil.finish(event)
-  else stopDrag(event)
+  if (isPencil.value) {
+    pencil.finish(event)
+  } else {
+    stopDrag(event)
+  }
 }
 
 function cancelPointer(event: PointerEvent) {
@@ -188,7 +230,9 @@ function cancelPointer(event: PointerEvent) {
 
 function handleScroll(event: WheelEvent, anchor?: Point) {
   if (pencil.drawing()) {
-    if (!event.metaKey && !event.altKey && !event.shiftKey) event.preventDefault()
+    if (!event.metaKey && !event.altKey && !event.shiftKey) {
+      event.preventDefault()
+    }
     return
   }
 
@@ -201,7 +245,9 @@ const viewportCenter = computed(() => ({
 }))
 
 function zoomCentered(value: number) {
-  if (pencil.drawing()) return
+  if (pencil.drawing()) {
+    return
+  }
   setZoom(value, viewportCenter.value)
 }
 
@@ -221,16 +267,24 @@ function handleShapeShortcut(event: KeyboardEvent) {
   if (
     event.defaultPrevented || event.isComposing || event.repeat ||
     event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
-  ) return
+  ) {
+    return
+  }
 
   const target = event.target
-  if (document.querySelector('dialog[open]')) return
+  if (document.querySelector('dialog[open]')) {
+    return
+  }
   if (target instanceof HTMLElement) {
-    if (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) return
+    if (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')) {
+      return
+    }
   }
 
   const kind = shapeKindForShortcut(event.key)
-  if (!kind) return
+  if (!kind) {
+    return
+  }
 
   event.preventDefault()
   queueShape(kind)
@@ -243,6 +297,52 @@ function handleCanvasKeydown(event: KeyboardEvent) {
   } else if (event.key === 'Delete') {
     event.preventDefault()
     deleteSelection()
+  } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+    if (!selectionSize.value) {
+      return
+    }
+
+    event.preventDefault()
+    openSelectionMenu()
+  } else if (
+    event.key.toLowerCase() === 'g' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+    !event.isComposing && !event.repeat
+  ) {
+    event.preventDefault()
+    if (event.shiftKey) {
+      ungroupSelection()
+    } else {
+      groupSelection()
+    }
+  }
+}
+
+function runContextAction(action: () => void) {
+  action()
+  focusCanvas()
+}
+
+function revealFromGroups(ids: readonly string[], member?: string) {
+  chooseSelect()
+  const center = reveal(ids, member ? [member] : ids)
+  if (center) {
+    const frame = editor.value?.getBoundingClientRect()
+    const drawer = editor.value?.nextElementSibling?.getBoundingClientRect()
+    const visibleWidth = frame && drawer
+      ? Math.min(frame.width, Math.max(0, drawer.left - frame.left))
+      : viewportSize.value.width
+    setOffset({
+      x: visibleWidth / 2 - center.x * zoom.value,
+      y: viewportCenter.value.y - center.y * zoom.value,
+    })
+  }
+}
+
+function renameFromGroups(kind: 'group' | 'element', id: string, value: string) {
+  if (kind === 'group') {
+    renameGroup(id, value)
+  } else {
+    renameElement(id, value)
   }
 }
 
@@ -251,14 +351,11 @@ function cancelContextMenu() {
   focusCanvas()
 }
 
-function deleteFromContextMenu() {
-  deleteSelection()
-  focusCanvas()
-}
-
 onMounted(() => {
   const container = host.value
-  if (!container) return
+  if (!container) {
+    return
+  }
 
   viewportSize.value = { width: container.clientWidth, height: container.clientHeight }
   const canvas = new Konva.Stage({ container, ...viewportSize.value })
@@ -293,78 +390,122 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div
-    ref="editor"
-    class="board-editor"
-  >
+  <div class="board-layout">
     <div
-      ref="host"
-      class="board-canvas"
-      :style="{ '--board-grid-x': offset.x + 'px', '--board-grid-y': offset.y + 'px', '--board-zoom': zoom }"
-      :class="{ 'is-placing': isPlacingShape || isPencil, 'is-text': isText, 'is-panning': isPanning, 'is-dragging': isDragging }"
-      role="region"
-      aria-label="Board canvas"
-      tabindex="0"
-      @pointerdown="handleCanvasPointerdown"
-      @click="handleTextClick"
-      @pointermove="movePointer"
-      @pointerup="finishPointer"
-      @pointercancel="cancelPointer"
-      @lostpointercapture="cancelPointer"
-      @wheel="handleScroll"
-      @keydown="handleCanvasKeydown"
-    />
-    <BoardTextInput
-      v-if="textDraft"
-      :key="textDraft.id"
-      v-model="textValue"
-      :element="textDraft"
-      :offset="offset"
-      :zoom="zoom"
-      :format="textStyle"
-      @finish="commitText"
-      @cancel="cancelText"
-    />
-    <BoardMinimap
-      v-if="viewportSize.width && viewportSize.height"
+      ref="editor"
+      class="board-editor"
+    >
+      <div
+        ref="host"
+        class="board-canvas"
+        :style="{ '--board-grid-x': offset.x + 'px', '--board-grid-y': offset.y + 'px', '--board-zoom': zoom }"
+        :class="{ 'is-placing': isPlacingShape || isPencil, 'is-text': isText, 'is-panning': isPanning, 'is-dragging': isDragging }"
+        role="region"
+        aria-label="Board canvas"
+        tabindex="0"
+        @pointerdown="handleCanvasPointerdown"
+        @click="handleTextClick"
+        @pointermove="movePointer"
+        @pointerup="finishPointer"
+        @pointercancel="cancelPointer"
+        @lostpointercapture="cancelPointer"
+        @wheel="handleScroll"
+        @keydown="handleCanvasKeydown"
+      />
+      <BoardTextInput
+        v-if="textDraft"
+        :key="textDraft.id"
+        v-model="textValue"
+        :element="textDraft"
+        :offset="offset"
+        :zoom="zoom"
+        :format="textStyle"
+        @finish="commitText"
+        @cancel="cancelText"
+      />
+      <BoardMinimap
+        v-if="viewportSize.width && viewportSize.height"
+        :scene="scene"
+        :offset="{ x: offset.x / zoom, y: offset.y / zoom }"
+        :viewport-size="{ width: viewportSize.width / zoom, height: viewportSize.height / zoom }"
+        @navigate="navigateMinimap"
+        @wheel="handleScroll($event, viewportCenter)"
+      />
+      <BoardZoom
+        :zoom="zoom"
+        @zoom-by="zoomCentered(zoom * $event)"
+        @reset="zoomCentered(1)"
+      />
+      <BoardToolbar
+        ref="toolbar"
+        v-model:pencil-style="pencilStyle"
+        v-model:text-style="toolbarTextStyle"
+        :select-active="!isPlacingShape && !isPanning && !isPencil && !isText"
+        :text-active="isText"
+        :text-settings-target="selectedText?.id ?? (textDraft?.text ? textDraft.id : undefined)"
+        :pencil-active="isPencil"
+        :pan-active="isPanning"
+        @choose-text="chooseText"
+        @choose-pencil="choosePencil"
+        @choose-select="chooseSelect"
+        @choose-pan="choosePan"
+        @choose-shape="queueShape"
+      />
+      <ShapeContextMenu
+        v-if="shapeMenuPosition"
+        :position="shapeMenuPosition"
+        :selection-size="selectionSize"
+        :can-group="grouping.canGroup"
+        :can-ungroup="grouping.canUngroup"
+        :can-add-to-group="Boolean(grouping.targetGroupId)"
+        @cancel="cancelContextMenu"
+        @dismiss="closeShapeMenu"
+        @group="runContextAction(groupSelection)"
+        @ungroup="runContextAction(ungroupSelection)"
+        @add-to-group="runContextAction(addToGroup)"
+        @remove="runContextAction(deleteSelection)"
+      />
+    </div>
+    <BoardGroupsPanel
+      v-if="groupsOpen"
       :scene="scene"
-      :offset="{ x: offset.x / zoom, y: offset.y / zoom }"
-      :viewport-size="{ width: viewportSize.width / zoom, height: viewportSize.height / zoom }"
-      @navigate="navigateMinimap"
-      @wheel="handleScroll($event, viewportCenter)"
-    />
-    <BoardZoom
-      :zoom="zoom"
-      @zoom-by="zoomCentered(zoom * $event)"
-      @reset="zoomCentered(1)"
-    />
-    <BoardToolbar
-      ref="toolbar"
-      v-model:pencil-style="pencilStyle"
-      v-model:text-style="toolbarTextStyle"
-      :select-active="!isPlacingShape && !isPanning && !isPencil && !isText"
-      :text-active="isText"
-      :text-settings-target="selectedText?.id ?? (textDraft?.text ? textDraft.id : undefined)"
-      :pencil-active="isPencil"
-      :pan-active="isPanning"
-      @choose-text="chooseText"
-      @choose-pencil="choosePencil"
-      @choose-select="chooseSelect"
-      @choose-pan="choosePan"
-      @choose-shape="queueShape"
-    />
-    <ShapeContextMenu
-      v-if="shapeMenuPosition"
-      :position="shapeMenuPosition"
-      :selection-size="selectionSize"
-      @cancel="cancelContextMenu"
-      @dismiss="closeShapeMenu"
-      @remove="deleteFromContextMenu"
+      :groups="groups"
+      :selected-ids="selectedIds"
+      :can-add="looseSelection.length > 0"
+      @close="emit('closeGroups')"
+      @reveal="revealFromGroups"
+      @rename="renameFromGroups"
+      @add="addSelectionToGroup"
+      @remove="removeGroupMember"
     />
   </div>
 </template>
 
 <style scoped lang="scss">
+@use '../../app/styles/abstracts';
+
+.board-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.board-layout > .board-groups-panel {
+  inline-size: 18rem;
+  max-inline-size: 100%;
+
+  @include abstracts.at-most(tablet) {
+    position: absolute;
+    max-inline-size: 80%;
+    inset: 0 0 0 auto;
+    z-index: var(--layer-popover);
+    box-shadow: var(--shadow-floating);
+  }
+}
+
 .board-editor {
   position: relative;
   inline-size: 100%;

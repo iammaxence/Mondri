@@ -41,9 +41,15 @@ const id = useId()
 const text = ref(props.currentText)
 const highlighted = ref(0)
 const title = computed(() => {
-  if (props.deletion) return `Delete ${props.deletion.kind}?`
-  if (props.mode === 'identity' && props.workspaceName) return `Liquid Identity for ${props.workspaceName}`
-  if (props.mode === 'board' && props.workspaceName) return `New board in ${props.workspaceName}`
+  if (props.deletion) {
+    return `Delete ${props.deletion.kind}?`
+  }
+  if (props.mode === 'identity' && props.workspaceName) {
+    return `Liquid Identity for ${props.workspaceName}`
+  }
+  if (props.mode === 'board' && props.workspaceName) {
+    return `New board in ${props.workspaceName}`
+  }
   return titles[props.mode]
 })
 const boardCount = computed(() => props.deletion?.kind === 'workspace' ? props.deletion.entry.boards.length : 0)
@@ -54,11 +60,15 @@ const resultId = (index: number) => `${id}-result-${index}`
 watch(text, () => { highlighted.value = 0 })
 
 function openResult(result?: FinderResult) {
-  if (result && !props.busy) emit('open', result)
+  if (result && !props.busy) {
+    emit('open', result)
+  }
 }
 
 function searchKey(event: KeyboardEvent) {
-  if (event.isComposing || props.busy) return
+  if (event.isComposing || props.busy) {
+    return
+  }
   if (event.key === 'Enter') {
     event.preventDefault()
     openResult(results.value[highlighted.value])
@@ -72,17 +82,23 @@ function searchKey(event: KeyboardEvent) {
 }
 
 function submit() {
-  if (!props.busy && (context.value || text.value.trim())) emit('submit', text.value)
+  if (!props.busy && (context.value || text.value.trim())) {
+    emit('submit', text.value)
+  }
 }
 
 function submitName(event: KeyboardEvent) {
-  if (event.isComposing) return
+  if (event.isComposing) {
+    return
+  }
   event.preventDefault()
   submit()
 }
 
 function close() {
-  if (!props.busy) emit('close')
+  if (!props.busy) {
+    emit('close')
+  }
 }
 
 onMounted(() => {

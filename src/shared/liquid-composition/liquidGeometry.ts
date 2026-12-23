@@ -1,7 +1,9 @@
 export function liquidComposition(colors: readonly string[], seed: string) {
   // A workspace ID produces the same curves on every device and reload.
   let hash = 5381
-  for (const character of seed) hash = (Math.imul(hash, 33) ^ character.codePointAt(0)!) >>> 0
+  for (const character of seed) {
+    hash = (Math.imul(hash, 33) ^ character.codePointAt(0)!) >>> 0
+  }
 
   const primary = colors[0] ?? 'var(--workspace-pigment-primary)'
   const secondary = colors[1] ?? primary

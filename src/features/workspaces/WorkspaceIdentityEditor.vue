@@ -19,7 +19,9 @@ function matchesPreset(pigments: readonly WorkspacePigment[]) {
 }
 
 function save() {
-  if (!props.busy) emit('save', selected.value)
+  if (!props.busy) {
+    emit('save', selected.value)
+  }
 }
 </script>
 

@@ -20,7 +20,9 @@ function include(bounds: Bounds, rect: ShapeBounds): Bounds {
 
 export function elementBounds(element: BoardElement): ShapeBounds {
   const { x, y, rotation = 0 } = element
-  if (element.kind === 'circle' || (element.kind !== 'stroke' && !rotation)) return element
+  if (element.kind === 'circle' || (element.kind !== 'stroke' && !rotation)) {
+    return element
+  }
 
   const angle = rotation * Math.PI / 180
   const cos = Math.cos(angle)

@@ -10,14 +10,18 @@ const input = useTemplateRef<HTMLTextAreaElement>('input')
 
 function fitHeight() {
   const field = input.value
-  if (!field) return
+  if (!field) {
+    return
+  }
 
   field.style.height = '0px'
   field.style.height = Math.max(field.scrollHeight, props.format.fontSize * textLineHeight) + 'px'
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.isComposing) return
+  if (event.isComposing) {
+    return
+  }
 
   if (event.key === 'Escape') {
     event.preventDefault()
