@@ -3,7 +3,7 @@ import { Trash2 } from '@lucide/vue'
 import { onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 import type { Point } from './shapes'
 
-const props = defineProps<{ position: Point }>()
+const props = defineProps<{ position: Point; selectionSize: number }>()
 const emit = defineEmits<{ remove: []; dismiss: []; cancel: [] }>()
 const menu = useTemplateRef<HTMLDivElement>('menu')
 const action = useTemplateRef<HTMLButtonElement>('action')
@@ -66,7 +66,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', dismissOutside))
         :size="18"
         aria-hidden="true"
       />
-      Delete
+      {{ selectionSize > 1 ? `Delete ${selectionSize} elements` : 'Delete' }}
     </button>
   </div>
 </template>

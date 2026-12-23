@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBoardShapes } from '../useBoardShapes'
 import type { BoardScene, BoardShape, BoardText } from '../../../shared/boardScene'
+import { stubPointerCapture } from '../../../../tests/fixtures/boardCanvas'
 import { stubKonvaDrawing } from '../../../../tests/fixtures/konvaDrawing'
 
 const rectangle: BoardShape = { id: 'rect', kind: 'rectangle', x: 15, y: 20, width: 144, height: 96 }
@@ -71,11 +72,88 @@ describe('Board shape state', () => {
 
     try {
       // When
-      shapes.deleteSelectedShape()
+      shapes.deleteSelection()
 
       // Then
       expect(onEdit).toHaveBeenCalledExactlyOnceWith([other])
       expect(layer.findOne('#rect')).toBeUndefined()
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should move the selected elements in one edit when their shared drag ends', () => {
+    // Given
+    const circle = { ...rectangle, id: 'circle', kind: 'circle', x: 200, width: 96 } as const
+    const other = { ...rectangle, id: 'other', x: 400 }
+    const { stage, layer, onEdit } = setupShapes([rectangle, circle, other])
+    const first = layer.findOne<Konva.Shape>('#rect')!
+    const second = layer.findOne<Konva.Shape>('#circle')!
+    stage.fire('pointerdown', { target: first, evt: new PointerEvent('pointerdown') })
+    stage.fire('pointerdown', { target: second, evt: new PointerEvent('pointerdown', { shiftKey: true }) })
+
+    try {
+      // When
+      first.fire('dragstart')
+      second.fire('dragstart')
+      first.position({ x: rectangle.x + 25, y: rectangle.y - 10 })
+      first.fire('dragend')
+      second.fire('dragend')
+
+      // Then
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([
+        { ...rectangle, x: rectangle.x + 25, y: rectangle.y - 10 },
+        { ...circle, x: circle.x + 25, y: circle.y - 10 },
+        other,
+      ])
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should keep the remaining selected elements when Shift-click removes a member', () => {
+    // Given
+    const other = { ...rectangle, id: 'other', x: 400 }
+    const { stage, layer, shapes, onEdit } = setupShapes([rectangle, other])
+    const first = layer.findOne('#rect')!
+    const second = layer.findOne('#other')!
+    const shifted = { evt: new PointerEvent('pointerdown', { shiftKey: true }) }
+    stage.fire('pointerdown', { target: first, evt: new PointerEvent('pointerdown') })
+    stage.fire('pointerdown', { target: second, ...shifted })
+
+    try {
+      // When
+      stage.fire('pointerdown', { target: first, ...shifted })
+      shapes.deleteSelection()
+
+      // Then
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([rectangle])
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should include intersected elements when a selection box is dragged across a zoomed board', () => {
+    // Given
+    const other = { ...rectangle, id: 'other', x: 150 }
+    const outside = { ...rectangle, id: 'outside', x: 380 }
+    const { stage, layer, shapes, onEdit } = setupShapes([rectangle, other, outside])
+    stubPointerCapture(stage.getContent())
+    layer.position({ x: 20, y: -10 })
+    layer.scale({ x: 2, y: 2 })
+    const start = new PointerEvent('pointerdown', { clientX: 440, clientY: 210, pointerId: 1 })
+    const end = new PointerEvent('pointerup', { clientX: 115, clientY: 55, pointerId: 1 })
+
+    try {
+      // When
+      stage.setPointersPositions(start)
+      stage.fire('pointerdown', { target: stage, evt: start })
+      stage.setPointersPositions(end)
+      stage.fire('pointerup', { target: stage, evt: end })
+      shapes.deleteSelection()
+
+      // Then
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([outside])
     } finally {
       stage.destroy()
     }

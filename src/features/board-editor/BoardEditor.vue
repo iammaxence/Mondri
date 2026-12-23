@@ -48,7 +48,10 @@ const {
   addStroke,
   saveText,
   setTextVisible,
-  deleteSelectedShape,
+  clearSelection,
+  cancelMarquee,
+  deleteSelection,
+  selectionSize,
   closeShapeMenu,
   shapeMenuPosition,
 } = useBoardShapes(props.initialShapes, computed(() => isPanning.value || isPencil.value || isText.value), scene => emit('edit', scene))
@@ -179,6 +182,7 @@ function finishPointer(event: PointerEvent) {
 
 function cancelPointer(event: PointerEvent) {
   pencil.cancel(event)
+  cancelMarquee(event)
   stopDrag(event)
 }
 
@@ -235,9 +239,10 @@ function handleShapeShortcut(event: KeyboardEvent) {
 function handleCanvasKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     chooseSelect()
+    clearSelection()
   } else if (event.key === 'Delete') {
     event.preventDefault()
-    deleteSelectedShape()
+    deleteSelection()
   }
 }
 
@@ -247,7 +252,7 @@ function cancelContextMenu() {
 }
 
 function deleteFromContextMenu() {
-  deleteSelectedShape()
+  deleteSelection()
   focusCanvas()
 }
 
@@ -282,6 +287,7 @@ onUnmounted(() => {
   pencil.cancel()
   stopDrag()
   observer?.disconnect()
+  cancelMarquee()
   stage?.destroy()
 })
 </script>
@@ -350,6 +356,7 @@ onUnmounted(() => {
     <ShapeContextMenu
       v-if="shapeMenuPosition"
       :position="shapeMenuPosition"
+      :selection-size="selectionSize"
       @cancel="cancelContextMenu"
       @dismiss="closeShapeMenu"
       @remove="deleteFromContextMenu"

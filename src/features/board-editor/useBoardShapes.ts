@@ -2,6 +2,7 @@ import Konva from 'konva'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 import { applyShapeBounds, applyStroke, applyTextNode, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from './shapeRenderer'
+import { boundsBetween, intersectsBounds, translateSelection } from './boardSelection'
 import { minimumTextWidth } from './boardText'
 import { createShape, minimumShapeSize } from './shapes'
 import type { Point, ShapeKind } from './shapes'
@@ -19,7 +20,7 @@ export function useBoardShapes(
   const isPlacingShape = computed(() => pendingShape.value !== undefined)
   const shapeMenuPosition = shallowRef<Point>()
   const shapes = shallowRef(initialShapes)
-  const selectedId = shallowRef<string>()
+  const selectedIds = shallowRef<ReadonlySet<string>>(new Set())
   const nodes = new Map<string, Konva.Shape>()
   let renderElement: ((element: BoardElement) => Konva.Shape) | undefined
   let transformer: Konva.Transformer | undefined
@@ -29,8 +30,11 @@ export function useBoardShapes(
     nodes.forEach(node => node.draggable(enabled))
   }, { flush: 'sync' })
 
+  let cancelMarquee: ((event?: PointerEvent) => void) | undefined
+
   function clearSelection() {
-    selectedId.value = undefined
+    cancelMarquee?.()
+    selectedIds.value = new Set()
     transformer?.nodes([])
   }
 
@@ -56,16 +60,17 @@ export function useBoardShapes(
     shapeMenuPosition.value = undefined
   }
 
-  function deleteSelectedShape() {
+  function deleteSelection() {
     closeShapeMenu()
-    const node = transformer?.nodes()[0]
-    if (!node) return
+    const ids = selectedIds.value
+    if (!ids.size) return
 
-    const id = node.id()
     clearSelection()
-    nodes.delete(id)
-    shapes.value = shapes.value.filter(shape => shape.id !== id)
-    node.destroy()
+    shapes.value = shapes.value.filter(shape => !ids.has(shape.id))
+    ids.forEach(id => {
+      nodes.get(id)?.destroy()
+      nodes.delete(id)
+    })
     onEdit(shapes.value)
   }
 
@@ -109,13 +114,13 @@ export function useBoardShapes(
 
     layer.on('scaleXChange', resizeHandles)
 
-    function select(node: Konva.Shape | undefined) {
-      if (!node) {
+    function select(selection: readonly Konva.Shape[]) {
+      if (!selection.length) {
         clearSelection()
         return
       }
 
-      selectedId.value = node.id()
+      selectedIds.value = new Set(selection.map(node => node.id()))
 
       if (!transformer) {
         transformer = new Konva.Transformer({
@@ -130,6 +135,16 @@ export function useBoardShapes(
         resizeHandles()
       }
 
+      const [node] = selection
+      transformer.resizeEnabled(selection.length === 1)
+      transformer.rotateEnabled(selection.length === 1)
+      transformer.nodes([...selection])
+      transformer.moveToTop()
+      if (selection.length !== 1 || !node) {
+        transformer.ignoreStroke(false)
+        return
+      }
+
       const stroke = shapes.value.some(element => element.id === node.id() && element.kind === 'stroke')
       const isCircle = node instanceof Konva.Circle
       const isText = node instanceof Konva.Text
@@ -142,9 +157,9 @@ export function useBoardShapes(
       transformer.ignoreStroke(!stroke)
       transformer.keepRatio(isCircle || stroke)
       transformer.enabledAnchors(isText ? ['middle-left', 'middle-right'] : isCircle || stroke ? corners : rectangleAnchors)
-      transformer.nodes([node])
-      transformer.moveToTop()
     }
+
+    let drag: { node: Konva.Shape; origin: Point; ids: ReadonlySet<string> } | undefined
 
     function addShapeNode(shape: BoardElement) {
       const node = shape.kind === 'stroke' ? createStrokeNode(shape)
@@ -152,7 +167,27 @@ export function useBoardShapes(
         : createShapeNode(shape)
       if (node instanceof Konva.Text) node.on('transform', () => reflowTextNode(node))
 
-      node.on('transformend dragend', () => {
+      node.on('dragstart', () => {
+        // The Transformer starts its own drag on the other attached nodes.
+        if (drag) return
+        const ids = selectedIds.value
+        drag = { node, origin: node.position(), ids: ids.has(shape.id) ? ids : new Set([shape.id]) }
+      })
+
+      node.on('dragend', () => {
+        if (drag?.node !== node) return
+
+        const { origin, ids } = drag
+        drag = undefined
+        const next = translateSelection(shapes.value, ids, { x: node.x() - origin.x, y: node.y() - origin.y })
+        if (next === shapes.value) return
+
+        shapes.value = next
+        transformer?.forceUpdate()
+        onEdit(next)
+      })
+
+      node.on('transformend', () => {
         shapes.value = shapes.value.map(element => {
           if (element.id !== shape.id) return element
 
@@ -202,34 +237,92 @@ export function useBoardShapes(
 
       event.evt.preventDefault()
       cancelShapePlacement()
-      select(node)
+      if (!selectedIds.value.has(node.id())) select([node])
       shapeMenuPosition.value = point
     })
 
-    canvas.on('pointerdown', (event) => {
-      if (shapeEditingBlocked.value || event.evt.button !== 0 || (transformer && event.target.getParent() === transformer)) return
+    let marquee: { pointerId: number; origin: Point; additive: boolean; box: Konva.Rect } | undefined
 
-      const nodeAtPointer = nodes.get(event.target.id())
-      if (nodeAtPointer) {
-        pendingShape.value = undefined
-        select(nodeAtPointer)
-        return
-      }
+    function dismissMarquee(event?: PointerEvent) {
+      if (!marquee || (event && marquee.pointerId !== event.pointerId)) return
 
-      const kind = pendingShape.value
-      if (!kind) {
-        select(undefined)
+      const { pointerId, box } = marquee
+      marquee = undefined
+      box.destroy()
+      const content = canvas.getContent()
+      if (content.hasPointerCapture?.(pointerId)) content.releasePointerCapture(pointerId)
+    }
+
+    cancelMarquee = dismissMarquee
+
+    canvas.on('pointermove pointerup pointercancel', (event) => {
+      if (!marquee || event.evt.pointerId !== marquee.pointerId) return
+      if (event.type === 'pointercancel') {
+        dismissMarquee(event.evt)
         return
       }
 
       const point = layer.getRelativePointerPosition()
       if (!point) return
+      const { origin, additive, box } = marquee
+      const bounds = boundsBetween(origin, point)
+      const moved = Math.max(bounds.width, bounds.height) * layer.scaleX() >= 4
+      if (event.type === 'pointermove') {
+        box.setAttrs({ ...bounds, visible: moved })
+        return
+      }
+
+      const selection = moved
+        ? [...nodes.values()].filter(node =>
+          (additive && selectedIds.value.has(node.id())) ||
+          intersectsBounds(bounds, node.getClientRect({ relativeTo: layer })))
+        : undefined
+      dismissMarquee(event.evt)
+      if (selection) select(selection)
+    })
+
+    canvas.on('pointerdown', (event) => {
+      if (shapeEditingBlocked.value || marquee || event.evt.button !== 0 || (transformer && event.target.getParent() === transformer)) return
+
+      const nodeAtPointer = nodes.get(event.target.id())
+      if (nodeAtPointer) {
+        pendingShape.value = undefined
+        if (event.evt.shiftKey) {
+          const ids = selectedIds.value
+          const selection = [...nodes.values()].filter(node =>
+            node === nodeAtPointer ? !ids.has(node.id()) : ids.has(node.id()))
+          select(selection)
+        } else if (!selectedIds.value.has(nodeAtPointer.id())) select([nodeAtPointer])
+        return
+      }
+
+      const kind = pendingShape.value
+      const point = layer.getRelativePointerPosition()
+      if (!point) return
+      if (!kind) {
+        const additive = event.evt.shiftKey
+        if (!additive) clearSelection()
+        const box = new Konva.Rect({
+          stroke: selectionColor || 'blue',
+          strokeWidth: 1,
+          dash: [4 / layer.scaleX(), 3 / layer.scaleX()],
+          strokeScaleEnabled: false,
+          listening: false,
+          visible: false,
+          opacity: 0.7,
+        })
+        layer.add(box)
+        marquee = { pointerId: event.evt.pointerId, origin: point, additive, box }
+        canvas.getContent().setPointerCapture?.(event.evt.pointerId)
+        return
+      }
+
       const shape = createShape(kind, crypto.randomUUID(), point)
       shapes.value = [...shapes.value, shape]
       const node = addShapeNode(shape)
       onEdit(shapes.value)
       pendingShape.value = undefined
-      select(node)
+      select([node])
     })
 
     return layer
@@ -238,7 +331,8 @@ export function useBoardShapes(
   return {
     scene: computed(() => shapes.value),
     selectedText: computed(() => {
-      const element = shapes.value.find(item => item.id === selectedId.value)
+      if (selectedIds.value.size !== 1) return
+      const element = shapes.value.find(item => selectedIds.value.has(item.id))
       return element?.kind === 'text' ? element : undefined
     }),
     isPlacingShape,
@@ -248,7 +342,10 @@ export function useBoardShapes(
     addStroke,
     saveText,
     setTextVisible,
-    deleteSelectedShape,
+    clearSelection,
+    cancelMarquee: (event?: PointerEvent) => cancelMarquee?.(event),
+    selectionSize: computed(() => selectedIds.value.size),
+    deleteSelection,
     closeShapeMenu,
     shapeMenuPosition,
   }
