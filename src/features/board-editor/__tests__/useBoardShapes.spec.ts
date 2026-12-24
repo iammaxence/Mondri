@@ -82,6 +82,33 @@ describe('Board shape state', () => {
     }
   })
 
+  it('should select a rendered copy and undo it in one step when a shape is duplicated', () => {
+    // Given
+    const { stage, layer, shapes, onEdit } = setupShapes([rectangle])
+    const original = shapes.scene.value
+    stage.fire('pointerdown', { target: layer.findOne('#rect'), evt: new PointerEvent('pointerdown') })
+
+    try {
+      // When
+      shapes.duplicateSelection()
+      const copy = shapes.scene.value[1]!
+      const selected = shapes.selectedIds.value
+      const rendered = layer.findOne(`#${copy.id}`)
+      shapes.restoreHistory('undo')
+
+      // Then
+      expect(copy.id).not.toBe(rectangle.id)
+      expect(copy).toMatchObject({ name: 'Rectangle 1 copy', x: 39, y: 44 })
+      expect(selected).toEqual(new Set([copy.id]))
+      expect(rendered).toBeDefined()
+      expect(layer.findOne(`#${copy.id}`)).toBeUndefined()
+      expect(onEdit).toHaveBeenCalledTimes(2)
+      expect(shapes.scene.value).toBe(original)
+    } finally {
+      stage.destroy()
+    }
+  })
+
   it('should move the selected elements in one edit when their shared drag ends', () => {
     // Given
     const circle = { ...rectangle, id: 'circle', kind: 'circle', x: 200, width: 96 } as const

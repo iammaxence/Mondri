@@ -13,6 +13,7 @@ import { createShape, minimumShapeSize } from './shapes'
 import type { Point, ShapeBounds, ShapeKind } from './shapes'
 import type { BoardElement, BoardFrame, BoardGroup, BoardScene, BoardStroke, BoardText, FramePreset } from '../../shared/boardScene'
 import { assignFrames, containingFrame, defaultFrameBackground, frameDragLimits, frameEditFits, presetFrameBounds, setFrameLinks } from './boardFrames'
+import { duplicateElements, elementsToDuplicate } from './boardDuplication'
 
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const rectangleAnchors = [...corners, 'middle-left', 'middle-right', 'top-center', 'bottom-center']
@@ -318,6 +319,34 @@ export function useBoardShapes(
     syncStack(next)
     contentLayer?.draw()
     commit(next)
+  }
+
+  function duplicateSelection() {
+    if (!canDragShapes.value || drag || transformer?.isTransforming() || !selectedIds.value.size) {
+      return
+    }
+
+    const originals = elementsToDuplicate(shapes.value, selectedIds.value)
+    const elementIds = new Map(originals.map(element => [element.id, crypto.randomUUID()]))
+    const originalGroups = new Set(originals.flatMap(element => element.groupId ? [element.groupId] : []))
+    const groupIds = new Map(Array.from(originalGroups, id => [id, crypto.randomUUID()]))
+    const copySelection = [...selectedIds.value].flatMap(id => {
+      const copyId = elementIds.get(id)
+      return copyId ? [copyId] : []
+    })
+    const duplicate = duplicateElements(shapes.value, groups.value, originals, elementIds, groupIds,
+      24 / (contentLayer?.scaleX() ?? 1))
+
+    closeShapeMenu()
+    commit(duplicate.scene, duplicate.groups)
+    for (const element of shapes.value) {
+      if (duplicate.ids.has(element.id)) {
+        renderElement?.(element)
+      }
+    }
+    syncStack(shapes.value)
+    selectIds?.(copySelection)
+    contentLayer?.draw()
   }
 
   function deleteSelection() {
@@ -896,6 +925,7 @@ export function useBoardShapes(
     clearSelection,
     cancelMarquee: (event?: PointerEvent) => cancelMarquee?.(event),
     selectionSize: computed(() => selectedIds.value.size),
+    duplicateSelection,
     deleteSelection,
     grouping,
     groupSelection,

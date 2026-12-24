@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, ChevronRight, Group, Layers, Link, Plus, Trash2, Ungroup, Unlink } from '@lucide/vue'
+import { ArrowDown, ArrowUp, ChevronRight, Copy, Group, Layers, Link, Plus, Trash2, Ungroup, Unlink } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import type { RelativeStacking } from './boardStacking'
 import type { Point } from './shapes'
@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{
   canLinkFrame?: boolean
   canUnlinkFrame?: boolean
 }>(), { canLinkFrame: false, canUnlinkFrame: false })
-const emit = defineEmits<{ remove: []; dismiss: []; cancel: []; group: []; ungroup: []; addToGroup: []; linkFrame: []; unlinkFrame: []; pickStackTarget: [direction: RelativeStacking]; stackAtEnd: [kind: 'front' | 'back'] }>()
+const emit = defineEmits<{ duplicate: []; remove: []; dismiss: []; cancel: []; group: []; ungroup: []; addToGroup: []; linkFrame: []; unlinkFrame: []; pickStackTarget: [direction: RelativeStacking]; stackAtEnd: [kind: 'front' | 'back'] }>()
 const menu = useTemplateRef<HTMLDivElement>('menu')
 const position = shallowRef(props.position)
 const layerMode = ref<'hover' | 'activated'>()
@@ -250,6 +250,17 @@ onUnmounted(() => {
           />
         </button>
       </template>
+      <button
+        type="button"
+        aria-keyshortcuts="Control+D Meta+D"
+        @click="emit('duplicate')"
+      >
+        <Copy
+          :size="18"
+          aria-hidden="true"
+        />
+        Duplicate
+      </button>
       <button
         class="delete-action"
         type="button"

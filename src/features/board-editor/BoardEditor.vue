@@ -94,6 +94,7 @@ const {
   setTextVisible,
   clearSelection,
   cancelMarquee,
+  duplicateSelection,
   deleteSelection,
   selectionSize,
   grouping,
@@ -408,6 +409,28 @@ function handleCanvasKeydown(event: KeyboardEvent) {
   }
 }
 
+function handleDuplicateShortcut(event: KeyboardEvent) {
+  if (
+    event.key.toLowerCase() !== 'd' || (!event.ctrlKey && !event.metaKey) ||
+    event.altKey || event.shiftKey || event.defaultPrevented || event.isComposing ||
+    !selectionSize.value || textDraft.value || document.querySelector('dialog[open]')
+  ) {
+    return
+  }
+
+  const target = event.target
+  if (target instanceof HTMLElement && (
+    target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')
+  )) {
+    return
+  }
+
+  event.preventDefault()
+  if (!event.repeat) {
+    runContextAction(duplicateSelection)
+  }
+}
+
 function runContextAction(action: () => void) {
   action()
   focusCanvas()
@@ -560,6 +583,7 @@ onUnmounted(() => {
     <div
       ref="editor"
       class="board-editor"
+      @keydown="handleDuplicateShortcut"
     >
       <div
         ref="host"
@@ -645,6 +669,7 @@ onUnmounted(() => {
         @add-to-group="runContextAction(addToGroup)"
         @link-frame="runContextAction(linkFrame)"
         @unlink-frame="runContextAction(unlinkFrame)"
+        @duplicate="runContextAction(duplicateSelection)"
         @remove="runContextAction(deleteSelection)"
         @pick-stack-target="startStacking"
         @stack-at-end="stackAtEnd"

@@ -13,6 +13,22 @@ function mountMenu(props: Partial<InstanceType<typeof ShapeContextMenu>['$props'
 }
 
 describe('Shape context menu', () => {
+  it('should request a copy when Duplicate is clicked', () => {
+    // Given
+    const onDuplicate = vi.fn()
+    const { host, app } = mountMenu({ onDuplicate })
+
+    try {
+      // When
+      host.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="Control+D Meta+D"]')!.click()
+
+      // Then
+      expect(onDuplicate).toHaveBeenCalledOnce()
+    } finally {
+      app.unmount()
+    }
+  })
+
   it('should request grouping when the Group button is clicked', () => {
     // Given
     const onGroup = vi.fn()
