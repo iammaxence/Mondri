@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Konva from 'konva'
-import { computed, nextTick, ref, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 import BoardGroupsPanel from './BoardGroupsPanel.vue'
 import BoardMinimap from './BoardMinimap.vue'
 import BoardTextInput from './BoardTextInput.vue'
@@ -21,7 +21,7 @@ import { defaultPencilStyle } from './pencil'
 import { useBoardPencil } from './useBoardPencil'
 import { useBoardViewport } from './useBoardViewport'
 import type { Point, ShapeKind } from './shapes'
-import type { BoardGroup, BoardScene, BoardText, PencilStyle, TextStyle } from '../../shared/boardScene'
+import type { BoardGroup, BoardScene, BoardText, FramePreset, PencilStyle, TextStyle } from '../../shared/boardScene'
 
 const props = withDefaults(defineProps<{
   initialShapes?: BoardScene
@@ -70,6 +70,7 @@ const {
   renameElement,
   renameGroup,
   addSelectionToGroup,
+  canAddToGroup,
   removeGroupMember,
   reveal,
   previewStackingTarget,
@@ -77,6 +78,14 @@ const {
   restoreHistory,
   selectedText,
   isPlacingShape,
+  isPlacingFrame,
+  selectedFrame,
+  canUnlinkFrame,
+  linkTarget,
+  linkFrame,
+  unlinkFrame,
+  setFrameBackground,
+  prepareFrame,
   prepareShape,
   cancelShapePlacement,
   attachShapes,
@@ -101,6 +110,12 @@ const {
   props.initialGroups,
   { initial: props.initialHistory, onChange: history => emit('historyChange', history) },
 )
+const textOverflow = ref(false)
+watch(() => selectedText.value?.id, () => {
+  if (!textDraft.value) {
+    textOverflow.value = false
+  }
+})
 const toolbarTextStyle = computed({
   get: () => selectedText.value
     ? { fontSize: selectedText.value.fontSize, alignment: selectedText.value.alignment }
@@ -110,7 +125,7 @@ const toolbarTextStyle = computed({
     if (!text) {
       textStyle.value = format
     } else if (text.fontSize !== format.fontSize || text.alignment !== format.alignment) {
-      saveText({ ...text, ...format })
+      textOverflow.value = saveText({ ...text, ...format }) === false
     }
   },
 })
@@ -135,6 +150,7 @@ function chooseText() {
 }
 
 function openTextEditor(element: BoardText) {
+  textOverflow.value = false
   chooseText()
   textStyle.value = { fontSize: element.fontSize, alignment: element.alignment }
   textValue.value = element.text
@@ -146,26 +162,28 @@ function openTextEditor(element: BoardText) {
 
 function finishText(save = true) {
   const draft = textDraft.value
+  if (draft) {
+    const { fontSize, alignment } = textStyle.value
+    const text = textValue.value
+    const changed = text !== draft.text || fontSize !== draft.fontSize || alignment !== draft.alignment
+    if (save && text.trim() && changed && saveText({ ...draft, text, fontSize, alignment }) === false) {
+      textOverflow.value = true
+      return false
+    }
+    if (draft.text) {
+      setTextVisible(draft.id, true)
+    }
+  }
+  textOverflow.value = false
   textDraft.value = undefined
   isText.value = false
-  if (!draft) {
-    return
-  }
-
-  if (draft.text) {
-    setTextVisible(draft.id, true)
-  }
-  const { fontSize, alignment } = textStyle.value
-  const text = textValue.value
-  const changed = text !== draft.text || fontSize !== draft.fontSize || alignment !== draft.alignment
-  if (save && text.trim() && changed) {
-    saveText({ ...draft, text, fontSize, alignment })
-  }
+  return true
 }
 
 function commitText() {
-  finishText()
-  focusCanvas()
+  if (finishText()) {
+    focusCanvas()
+  }
 }
 
 function cancelText() {
@@ -202,21 +220,28 @@ function finishTextOnOutsideClick(event: PointerEvent) {
 }
 
 function choosePencil() {
-  finishText()
+  if (!finishText()) {
+    return
+  }
   leavePan()
   cancelShapePlacement()
   isPencil.value = true
 }
 
 function chooseSelect() {
-  finishText()
+  if (!finishText()) {
+    return false
+  }
   leavePencil()
   leavePan()
   cancelShapePlacement()
+  return true
 }
 
 function choosePan() {
-  finishText()
+  if (!finishText()) {
+    return
+  }
   leavePencil()
   isPanning.value = true
   focusCanvas()
@@ -287,10 +312,20 @@ function navigateMinimap(point: Point) {
 }
 
 function queueShape(kind: ShapeKind) {
-  finishText()
+  if (!finishText()) {
+    return
+  }
   leavePencil()
   leavePan()
   prepareShape(kind)
+  focusCanvas()
+}
+
+function queueFrame(preset: FramePreset) {
+  if (!chooseSelect()) {
+    return
+  }
+  prepareFrame(preset)
   focusCanvas()
 }
 
@@ -347,6 +382,7 @@ function handleHistoryShortcut(event: KeyboardEvent) {
 
 function handleCanvasKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
+    finishText(false)
     chooseSelect()
     clearSelection()
   } else if (event.key === 'Delete') {
@@ -449,7 +485,9 @@ function stackAtEnd(kind: 'front' | 'back') {
 }
 
 function revealFromGroups(ids: readonly string[], member?: string) {
-  chooseSelect()
+  if (!chooseSelect()) {
+    return
+  }
   const center = reveal(ids, member ? [member] : ids)
   if (center) {
     const frame = editor.value?.getBoundingClientRect()
@@ -527,7 +565,7 @@ onUnmounted(() => {
         ref="host"
         class="board-canvas"
         :style="{ '--board-grid-x': offset.x + 'px', '--board-grid-y': offset.y + 'px', '--board-zoom': zoom }"
-        :class="{ 'is-placing': isPlacingShape || isPencil, 'is-text': isText, 'is-panning': isPanning, 'is-dragging': isDragging }"
+        :class="{ 'is-placing': isPlacingShape || isPlacingFrame || isPencil, 'is-text': isText, 'is-panning': isPanning, 'is-dragging': isDragging }"
         role="region"
         aria-label="Board canvas"
         tabindex="0"
@@ -559,6 +597,13 @@ onUnmounted(() => {
         @navigate="navigateMinimap"
         @wheel="handleScroll($event, viewportCenter)"
       />
+      <p
+        v-if="textOverflow"
+        class="frame-text-status"
+        role="status"
+      >
+        This text would extend beyond its frame.
+      </p>
       <BoardZoom
         :zoom="zoom"
         @zoom-by="zoomCentered(zoom * $event)"
@@ -568,7 +613,9 @@ onUnmounted(() => {
         ref="toolbar"
         v-model:pencil-style="pencilStyle"
         v-model:text-style="toolbarTextStyle"
-        :select-active="!isPlacingShape && !isPanning && !isPencil && !isText"
+        :select-active="!isPlacingShape && !isPlacingFrame && !isPanning && !isPencil && !isText"
+        :frame-active="isPlacingFrame"
+        :selected-frame="selectedFrame"
         :text-active="isText"
         :text-settings-target="selectedText?.id ?? (textDraft?.text ? textDraft.id : undefined)"
         :pencil-active="isPencil"
@@ -578,6 +625,8 @@ onUnmounted(() => {
         @choose-select="chooseSelect"
         @choose-pan="choosePan"
         @choose-shape="queueShape"
+        @choose-frame="queueFrame"
+        @frame-background="setFrameBackground"
       />
       <ShapeContextMenu
         v-if="shapeMenuPosition"
@@ -586,12 +635,16 @@ onUnmounted(() => {
         :can-group="grouping.canGroup"
         :can-ungroup="grouping.canUngroup"
         :can-add-to-group="Boolean(grouping.targetGroupId)"
-        :can-stack="availableStackTargets.length > 0"
+        :can-stack="!selectedFrame && availableStackTargets.length > 0"
+        :can-link-frame="Boolean(linkTarget)"
+        :can-unlink-frame="canUnlinkFrame"
         @cancel="cancelContextMenu"
         @dismiss="closeShapeMenu"
         @group="runContextAction(groupSelection)"
         @ungroup="runContextAction(ungroupSelection)"
         @add-to-group="runContextAction(addToGroup)"
+        @link-frame="runContextAction(linkFrame)"
+        @unlink-frame="runContextAction(unlinkFrame)"
         @remove="runContextAction(deleteSelection)"
         @pick-stack-target="startStacking"
         @stack-at-end="stackAtEnd"
@@ -612,6 +665,7 @@ onUnmounted(() => {
       :groups="groups"
       :selected-ids="selectedIds"
       :can-add="looseSelection.length > 0"
+      :can-add-to-group="canAddToGroup"
       @close="emit('closeGroups')"
       @reveal="revealFromGroups"
       @rename="renameFromGroups"
@@ -623,6 +677,18 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 @use '../../app/styles/abstracts';
+
+.frame-text-status {
+  position: absolute;
+  inset: auto auto var(--space-4) var(--space-4);
+  z-index: var(--layer-tools);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+}
 
 .board-layout {
   position: relative;

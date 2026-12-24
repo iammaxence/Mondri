@@ -1,7 +1,8 @@
 import Konva from 'konva'
 import { minimumTextWidth, textFontFamily, textLineHeight } from './boardText'
-import type { BoardStroke, BoardText } from '../../shared/boardScene'
+import type { BoardFrame, BoardStroke, BoardText } from '../../shared/boardScene'
 import { diamondVertices } from './shapes'
+import { defaultFrameBackground } from './boardFrames'
 import type { BoardShape, ShapeBounds, ShapeKind } from './shapes'
 
 const shapeNodes = {
@@ -26,6 +27,35 @@ export function createShapeNode(shape: BoardShape): Konva.Shape {
     node.sceneFunc(drawDiamond)
   }
   applyShapeBounds(node, shape)
+  return node
+}
+
+export function createFrameNode(frame: BoardFrame, color: string) {
+  const node = new Konva.Rect({
+    id: frame.id, x: frame.x, y: frame.y, width: frame.width, height: frame.height,
+    frameName: frame.name, stroke: color, strokeWidth: 1.5, strokeScaleEnabled: false, hitStrokeWidth: 10,
+    fill: frame.background === null ? undefined : frame.background ?? defaultFrameBackground,
+  })
+  node.sceneFunc((context, shape) => {
+    const zoom = shape.getLayer()?.scaleX() ?? 1
+    context.beginPath()
+    context.rect(0, 0, shape.width(), shape.height())
+    context.fillStrokeShape(shape)
+    context.save()
+    context.setAttr('fillStyle', color)
+    context.setAttr('font', `${12 / zoom}px sans-serif`)
+    context.setAttr('textBaseline', 'alphabetic')
+    context.fillText(shape.getAttr('frameName'), 0, -6 / zoom, shape.width())
+    context.restore()
+  })
+  node.hitFunc((context, shape) => {
+    const zoom = shape.getLayer()?.scaleX() ?? 1
+    context.beginPath()
+    context.rect(0, 0, shape.width(), shape.height())
+    context.moveTo(0, -10 / zoom)
+    context.lineTo(shape.width(), -10 / zoom)
+    context.strokeShape(shape)
+  })
   return node
 }
 

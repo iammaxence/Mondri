@@ -35,6 +35,8 @@ const previews = computed(() => props.scene.map(shape => {
     style: {
       ...boundsStyle(diamond || ellipse ? shape : elementBounds(shape)),
       backgroundColor: shape.kind === 'stroke' ? shape.color : undefined,
+      background: shape.kind === 'frame' ? 'transparent' : undefined,
+      border: shape.kind === 'frame' ? '1px solid var(--color-selection-outline)' : undefined,
       transform: (diamond || ellipse) && shape.rotation ? `rotate(${shape.rotation}deg)` : undefined,
     },
   }

@@ -53,7 +53,7 @@ export function setSelectionGroup(scene: BoardScene, ids: ReadonlySet<string>, g
   }
 
   return scene.map(element => {
-    if (!ids.has(element.id)) {
+    if (element.kind === 'frame' || !ids.has(element.id)) {
       return element
     }
 

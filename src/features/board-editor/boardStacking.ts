@@ -22,6 +22,9 @@ export function stackingTargets(
   const targets: StackingTarget[] = []
 
   for (const element of [...scene].reverse()) {
+    if (element.kind === 'frame') {
+      continue
+    }
     if (!element.groupId) {
       if (!selected.has(element.id)) {
         targets.push({ key: 'element:' + element.id, name: element.name ?? element.kind, kind: 'element', ids: [element.id] })

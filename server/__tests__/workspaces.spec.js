@@ -257,6 +257,31 @@ test('should restore text with its size and alignment when a board reloads', asy
   }
 })
 
+test('should restore the frame preset and member reference when a board reloads', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Slides' })
+    const path = `/boards/${workspace.boards[0].id}`
+    const scene = [
+      { id: 'box', kind: 'rectangle', x: 10, y: 20, width: 40, height: 40, frameId: 'slide' },
+      { id: 'detached', kind: 'rectangle', x: 50, y: 20, width: 40, height: 40, frameId: null },
+      { id: 'slide', kind: 'frame', preset: 'slide-wide', name: 'Opening', x: 0, y: 0, width: 1280, height: 720, background: '#c9e8ff' },
+      { id: 'notes', kind: 'frame', preset: 'free', x: 1400, y: 0, width: 100, height: 100, background: null },
+    ]
+
+    // When
+    const saved = await api.request(path + '/scene', 'PUT', { revision: 0, scene, groups: [] })
+
+    // Then
+    assert.equal(saved.status, 200)
+    const { body: board } = await api.request(path)
+    assert.deepEqual(board.scene, scene)
+  } finally {
+    await api.close()
+  }
+})
+
 
 test('should restore group membership for shapes, strokes and text when the board is reloaded', async () => {
   // Given

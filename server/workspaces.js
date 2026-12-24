@@ -37,28 +37,47 @@ function pigmentsFrom(value) {
 }
 
 const finite = value => typeof value === 'number' && Number.isFinite(value)
+const framePresets = new Set(['free', 'slide-wide', 'slide-standard', 'a4-portrait', 'a4-landscape', 'letter-portrait', 'letter-landscape'])
 
 function sceneFrom(value) {
   if (!Array.isArray(value)) {
     throw new RequestError(400, 'Invalid board scene.')
   }
   const ids = new Set()
+  const frameIds = new Set(value.filter(element => element?.kind === 'frame').map(frame => frame.id))
   return value.map(shape => {
     if (!shape || typeof shape.id !== 'string' || !shape.id || ids.has(shape.id)) {
       throw new RequestError(400, 'Invalid element in board scene.')
     }
     ids.add(shape.id)
-    const { rotation, groupId, name } = shape
+    const { rotation, groupId, frameId, name } = shape
     if (rotation !== undefined && !finite(rotation)) {
       throw new RequestError(400, 'Invalid element rotation.')
     }
     if (groupId !== undefined && (typeof groupId !== 'string' || !groupId.trim() || groupId.length > 120)) {
       throw new RequestError(400, 'Invalid element group.')
     }
+    if (frameId !== undefined && frameId !== null && (typeof frameId !== 'string' || !frameIds.has(frameId))) {
+      throw new RequestError(400, 'Invalid element frame.')
+    }
     const placement = {
       ...(name === undefined ? {} : { name: nameFrom(name) }),
       ...(rotation === undefined ? {} : { rotation }),
       ...(groupId === undefined ? {} : { groupId }),
+      ...(frameId === undefined ? {} : { frameId }),
+    }
+
+    if (shape.kind === 'frame') {
+      const { id, kind, preset, x, y, width, height, background } = shape
+      if (
+        !framePresets.has(preset) || ![x, y, width, height].every(finite) || width <= 0 || height <= 0 ||
+        rotation !== undefined || groupId !== undefined || frameId !== undefined ||
+        (background !== undefined && background !== null &&
+          (typeof background !== 'string' || !/^#[0-9a-f]{6}$/i.test(background)))
+      ) {
+        throw new RequestError(400, 'Invalid frame in board scene.')
+      }
+      return { id, kind, preset, x, y, width, height, ...placement, ...(background === undefined ? {} : { background }) }
     }
 
     if (shape.kind === 'text') {

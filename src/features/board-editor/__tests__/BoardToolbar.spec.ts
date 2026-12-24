@@ -4,16 +4,19 @@ import { stubCanvasResizeObserver } from '../../../../tests/fixtures/boardCanvas
 import BoardToolbar from '../BoardToolbar.vue'
 import type { TextStyle } from '../../../shared/boardScene'
 
-function mountToolbar(selectActive = true, textStyle?: TextStyle) {
+function mountToolbar(selectActive = true, textStyle?: TextStyle, selectedFrame?: { background?: string | null }) {
   const observer = stubCanvasResizeObserver()
   const viewport = document.createElement('div')
   const chooseShape = vi.fn()
+  const chooseFrame = vi.fn()
   const chooseSelect = vi.fn()
+  const frameBackground = vi.fn()
   const selected = ref<string>()
   const app = createApp({
     render: () => h(BoardToolbar, {
       selectActive, panActive: false, textSettingsTarget: selected.value, textStyle,
-      onChooseShape: chooseShape, onChooseSelect: chooseSelect,
+      selectedFrame, onChooseShape: chooseShape, onChooseSelect: chooseSelect, onChooseFrame: chooseFrame,
+      onFrameBackground: frameBackground,
     }),
   })
   app.mount(viewport)
@@ -27,6 +30,8 @@ function mountToolbar(selectActive = true, textStyle?: TextStyle) {
     toolbar,
     viewport,
     chooseShape,
+    chooseFrame,
+    frameBackground,
     chooseSelect,
     selected,
     cleanup() {
@@ -37,7 +42,7 @@ function mountToolbar(selectActive = true, textStyle?: TextStyle) {
 }
 
 describe('BoardToolbar', () => {
-  it('should show five tool icons in a vertical bar when the toolbar opens', async () => {
+  it('should show six tool icons in a vertical bar when the toolbar opens', async () => {
     // Given
     const { toolbar, cleanup } = mountToolbar()
 
@@ -47,11 +52,73 @@ describe('BoardToolbar', () => {
       expect(toolbar.dataset.orientation).toBe('vertical')
       expect(toolbar.style.left).toBe('12px')
       expect(toolbar.style.top).toBe('80px')
-      const tools = [...toolbar.querySelectorAll('button[aria-label="Select"], button[aria-label="Shapes"], button[aria-label="Pencil"], button[aria-label="Text"], button[aria-label="Pan"]')]
-      expect(tools.map(tool => tool.getAttribute('aria-label'))).toEqual(['Select', 'Shapes', 'Pencil', 'Text', 'Pan'])
+      const tools = [...toolbar.querySelectorAll('button[aria-pressed]')]
+      expect(tools.map(tool => tool.getAttribute('aria-label'))).toEqual(['Select', 'Shapes', 'Frame', 'Pencil', 'Text', 'Pan'])
       expect(tools.every(tool => tool.querySelector('svg'))).toBe(true)
       expect(tools.every(tool => !tool.hasAttribute('disabled'))).toBe(true)
       expect(tools[0]?.getAttribute('aria-pressed')).toBe('true')
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('should arm preset placement when a PowerPoint frame is chosen', async () => {
+    // Given
+    const { viewport, toolbar, chooseFrame, cleanup } = mountToolbar()
+    toolbar.querySelector<HTMLButtonElement>('[aria-label="Frame"]')!.click()
+    await nextTick()
+    const picker = viewport.querySelector('[aria-label="Choose a frame preset"]')!
+    const option = picker.querySelector<HTMLButtonElement>('[aria-label="PowerPoint Widescreen (16:9)"]')!
+
+    try {
+      // When
+      option.click()
+      await nextTick()
+
+      // Then
+      expect(chooseFrame).toHaveBeenCalledExactlyOnceWith('slide-wide')
+      expect(viewport.querySelector('[aria-label="Choose a frame preset"]')).toBeNull()
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('should show a frame preset name and dimensions when its icon is hovered', async () => {
+    // Given
+    const { viewport, toolbar, cleanup } = mountToolbar()
+    toolbar.querySelector<HTMLButtonElement>('[aria-label="Frame"]')!.click()
+    await nextTick()
+    const icon = viewport.querySelector<HTMLButtonElement>('[aria-label="A4 Portrait"]')!
+
+    try {
+      // When
+      icon.dispatchEvent(new PointerEvent('pointerenter'))
+      await nextTick()
+
+      // Then
+      const details = viewport.querySelector('[role="tooltip"]')
+      expect(details?.textContent).toContain('A4 Portrait')
+      expect(details?.textContent).toContain('794 × 1123 px')
+      expect(icon.getAttribute('aria-describedby')).toBe(details?.id)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('should request a new background when the selected frame color changes', async () => {
+    // Given
+    const { viewport, toolbar, frameBackground, cleanup } = mountToolbar(true, undefined, {})
+    toolbar.querySelector<HTMLButtonElement>('[aria-label="Frame"]')!.click()
+    await nextTick()
+    const color = viewport.querySelector<HTMLInputElement>('input[type="color"]')!
+
+    try {
+      // When
+      color.value = '#c9e8ff'
+      color.dispatchEvent(new Event('change', { bubbles: true }))
+
+      // Then
+      expect(frameBackground).toHaveBeenCalledExactlyOnceWith('#c9e8ff')
     } finally {
       cleanup()
     }

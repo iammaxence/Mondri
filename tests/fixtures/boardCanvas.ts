@@ -61,6 +61,7 @@ class Line {
   fill() {}
   on() {}
   draggable() {}
+  dragBoundFunc() {}
   destroy() {}
   getLayer() { return undefined }
 }

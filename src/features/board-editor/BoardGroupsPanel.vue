@@ -9,6 +9,7 @@ const props = defineProps<{
   groups: readonly BoardGroup[]
   selectedIds: ReadonlySet<string>
   canAdd: boolean
+  canAddToGroup?: (id: string) => boolean
 }>()
 const emit = defineEmits<{
   close: []
@@ -156,7 +157,7 @@ function revealMembers(members: BoardScene, id?: string) {
         Ungrouped
       </h3>
       <button
-        v-if="section.group && canAdd"
+        v-if="section.group && canAdd && (canAddToGroup?.(section.group.id) ?? true)"
         type="button"
         class="add-action"
         :aria-label="'Add selected to ' + section.group.name"

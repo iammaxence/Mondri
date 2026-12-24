@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Circle, Diamond, Ellipse, Grip, Hand, MousePointer2, Pencil, RotateCw, Shapes, Square, Type } from '@lucide/vue'
+import { Circle, Diamond, Ellipse, Frame, Grip, Hand, MousePointer2, Pencil, RotateCw, Shapes, Square, Type } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 
 import BoardTextSettings from './BoardTextSettings.vue'
 import { defaultTextStyle } from './boardText'
 import { defaultPencilStyle, pencilColors } from './pencil'
-import type { PencilStyle, TextStyle } from '../../shared/boardScene'
+import type { FramePreset, PencilStyle, TextStyle } from '../../shared/boardScene'
+import { defaultFrameBackground, framePresets } from './boardFrames'
 import { shapeDefinitions, shapeKinds } from './shapes'
 import type { Point, ShapeKind } from './shapes'
 type Drag = Readonly<{ pointerId: number; start: Point; origin: Point }>
@@ -16,11 +17,23 @@ const props = defineProps<{
   panActive: boolean
   pencilActive?: boolean
   textActive?: boolean
+  frameActive?: boolean
+  selectedFrame?: { background?: string | null }
   textSettingsTarget?: string
 }>()
 const pencilStyle = defineModel<PencilStyle>('pencilStyle', { default: () => defaultPencilStyle })
 const textStyle = defineModel<TextStyle>('textStyle', { default: () => defaultTextStyle })
-const emit = defineEmits<{ chooseText: []; choosePencil: []; chooseSelect: []; choosePan: []; chooseShape: [kind: ShapeKind] }>()
+const emit = defineEmits<{
+  chooseText: []
+  choosePencil: []
+  chooseSelect: []
+  choosePan: []
+  chooseShape: [kind: ShapeKind]
+  chooseFrame: [preset: FramePreset]
+  frameBackground: [color: string | null]
+}>()
+const frameBackground = computed(() => props.selectedFrame?.background === undefined
+  ? defaultFrameBackground : props.selectedFrame.background)
 const keyOffsets: Partial<Record<string, Point>> = {
   ArrowLeft: { x: -10, y: 0 },
   ArrowRight: { x: 10, y: 0 },
@@ -29,17 +42,32 @@ const keyOffsets: Partial<Record<string, Point>> = {
 }
 const toolbar = useTemplateRef<HTMLDivElement>('toolbar')
 const shapeButton = useTemplateRef<HTMLButtonElement>('shapeButton')
+const frameButton = useTemplateRef<HTMLButtonElement>('frameButton')
 const textButton = useTemplateRef<HTMLButtonElement>('textButton')
 const pencilButton = useTemplateRef<HTMLButtonElement>('pencilButton')
 const picker = useTemplateRef<HTMLDivElement>('picker')
 const pickerId = useId()
-const openPanel = ref<'shape' | 'pencil' | 'text'>()
+const openPanel = ref<'shape' | 'pencil' | 'text' | 'frame'>()
 const pickerOpen = computed(() => openPanel.value === 'shape')
 const pencilOpen = computed(() => openPanel.value === 'pencil')
 const textOpen = computed(() => openPanel.value === 'text')
+const frameOpen = computed(() => openPanel.value === 'frame')
+const hoveredFrame = ref<FramePreset>()
+const focusedFrame = ref<FramePreset>()
+const frameDetailsId = useId()
+const describedFrame = computed(() => framePresets.find(preset => preset.id === (hoveredFrame.value ?? focusedFrame.value)))
+const frameOptions = framePresets.map(preset => {
+  const { width, height } = preset.size ?? { width: 1, height: 1 }
+  const longest = Math.max(width, height)
+  return {
+    ...preset,
+    glyphStyle: { inlineSize: `${100 * width / longest}%`, blockSize: `${100 * height / longest}%` },
+    glyphText: preset.id.startsWith('a4-') ? 'A4' : preset.id.startsWith('letter-') ? 'US' : '',
+  }
+})
 
 function panelAnchor() {
-  return textOpen.value ? textButton.value : pencilOpen.value ? pencilButton.value : shapeButton.value
+  return frameOpen.value ? frameButton.value : textOpen.value ? textButton.value : pencilOpen.value ? pencilButton.value : shapeButton.value
 }
 const pickerPosition = shallowRef<Point>({ x: 0, y: 0 })
 const orientation = ref<'vertical' | 'horizontal'>('vertical')
@@ -90,19 +118,21 @@ function fitPicker() {
 
 function closePicker(restoreFocus = false) {
   const anchor = panelAnchor()
+  hoveredFrame.value = undefined
+  focusedFrame.value = undefined
   openPanel.value = undefined
   if (restoreFocus) {
     anchor?.focus()
   }
 }
 
-async function togglePicker() {
-  if (pickerOpen.value) {
+async function togglePicker(panel: 'shape' | 'frame' = 'shape') {
+  if (openPanel.value === panel) {
     closePicker()
     return
   }
 
-  openPanel.value = 'shape'
+  openPanel.value = panel
   await nextTick()
   fitPicker()
   picker.value?.querySelector('button')?.focus()
@@ -169,12 +199,20 @@ function chooseShape(kind: ShapeKind) {
   emit('chooseShape', kind)
 }
 
+function chooseFrame(preset: FramePreset) {
+  closePicker()
+  emit('chooseFrame', preset)
+}
+
 function dismissPickerOnFocusExit(event: FocusEvent) {
   if (textOpen.value && props.textSettingsTarget) {
     return
   }
 
   const target = event.relatedTarget
+  if (!target && event.target instanceof HTMLInputElement && event.target.type === 'color') {
+    return
+  }
   if (!(target instanceof Node) || !picker.value?.contains(target)) {
     closePicker()
   }
@@ -305,9 +343,24 @@ onUnmounted(() => {
         :aria-expanded="pickerOpen"
         :aria-pressed="!selectActive && !panActive && !pencilActive && !textActive"
         :aria-controls="pickerOpen ? pickerId : undefined"
-        @click="togglePicker"
+        @click="togglePicker()"
       >
         <Shapes
+          :size="19"
+          aria-hidden="true"
+        />
+      </button>
+      <button
+        ref="frameButton"
+        type="button"
+        aria-label="Frame"
+        title="Frame"
+        :aria-pressed="frameActive ?? false"
+        :aria-expanded="frameOpen"
+        :aria-controls="frameOpen ? pickerId : undefined"
+        @click="togglePicker('frame')"
+      >
+        <Frame
           :size="19"
           aria-hidden="true"
         />
@@ -374,7 +427,7 @@ onUnmounted(() => {
     class="shape-picker"
     :class="{ 'tool-settings': pencilOpen || textOpen }"
     role="group"
-    :aria-label="textOpen ? 'Text settings' : pencilOpen ? 'Pencil settings' : 'Choose a shape'"
+    :aria-label="frameOpen ? 'Choose a frame preset' : textOpen ? 'Text settings' : pencilOpen ? 'Pencil settings' : 'Choose a shape'"
     :style="{ left: `${pickerPosition.x}px`, top: `${pickerPosition.y}px` }"
     @keydown.esc.stop="closePicker(true)"
     @focusout="dismissPickerOnFocusExit"
@@ -418,6 +471,76 @@ onUnmounted(() => {
       v-else-if="textOpen"
       v-model="textStyle"
     />
+    <template v-else-if="frameOpen">
+      <div
+        v-if="selectedFrame"
+        class="frame-background"
+        role="group"
+        aria-label="Frame background settings"
+      >
+        <label>
+          Background
+          <input
+            type="color"
+            :value="frameBackground ?? defaultFrameBackground"
+            @change="emit('frameBackground', ($event.target as HTMLInputElement).value)"
+          >
+        </label>
+        <div class="frame-background-options">
+          <button
+            type="button"
+            :aria-pressed="frameBackground === defaultFrameBackground"
+            @click="emit('frameBackground', defaultFrameBackground)"
+          >
+            White
+          </button>
+          <button
+            type="button"
+            :aria-pressed="frameBackground === null"
+            @click="emit('frameBackground', null)"
+          >
+            Transparent
+          </button>
+        </div>
+      </div>
+      <div
+        class="frame-options"
+        @pointerleave="hoveredFrame = undefined"
+      >
+        <button
+          v-for="preset in frameOptions"
+          :key="preset.id"
+          type="button"
+          :aria-label="preset.label"
+          :aria-describedby="describedFrame?.id === preset.id ? frameDetailsId : undefined"
+          @pointerenter="hoveredFrame = preset.id"
+          @focus="focusedFrame = preset.id"
+          @blur="focusedFrame = undefined"
+          @click="chooseFrame(preset.id)"
+        >
+          <span
+            class="frame-glyph"
+            aria-hidden="true"
+          >
+            <span
+              :class="{ 'frame-glyph-free': preset.id === 'free' }"
+              :style="preset.glyphStyle"
+            >{{ preset.glyphText }}</span>
+          </span>
+        </button>
+      </div>
+      <div class="frame-preset-details">
+        <div
+          v-if="describedFrame"
+          :id="frameDetailsId"
+          role="tooltip"
+        >
+          <strong>{{ describedFrame.label }}</strong>
+          <span v-if="describedFrame.size">{{ Math.round(describedFrame.size.width) }} × {{ Math.round(describedFrame.size.height) }} px</span>
+          <span v-else>Drag to draw a custom frame</span>
+        </div>
+      </div>
+    </template>
     <template v-else>
       <button
         v-for="kind in shapeKinds"
@@ -574,6 +697,90 @@ onUnmounted(() => {
   gap: var(--space-2);
   padding: var(--space-2) 0;
   border-block: var(--border-width) solid var(--color-border);
+}
+
+.frame-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+
+  button {
+    justify-content: center;
+    min-block-size: var(--size-target-min);
+    padding: var(--space-1);
+  }
+}
+
+.frame-background {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-block-end: var(--border-width) solid var(--color-border);
+  font-size: var(--font-size-label);
+
+  label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  input {
+    inline-size: var(--size-control-sm);
+    block-size: var(--size-target-min);
+    padding: var(--space-1);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-xs);
+    background: var(--color-surface);
+    cursor: pointer;
+  }
+}
+
+.frame-background-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+
+  button[aria-pressed='true'] {
+    background: var(--color-selection);
+    color: var(--color-selection-ink);
+  }
+}
+
+.frame-glyph {
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-7);
+  block-size: var(--space-7);
+
+  span {
+    display: grid;
+    place-items: center;
+    border: var(--border-width) solid currentColor;
+    border-radius: var(--radius-xs);
+    font-size: calc(var(--font-size-caption) * 0.75);
+    line-height: 1;
+  }
+
+  .frame-glyph-free {
+    border-style: dashed;
+  }
+}
+
+.frame-preset-details {
+  min-block-size: var(--space-10);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+
+  strong,
+  span {
+    display: block;
+  }
+
+  strong {
+    color: var(--color-text-primary);
+  }
 }
 
 .tool-settings {

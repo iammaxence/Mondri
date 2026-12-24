@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, ChevronRight, Group, Layers, Plus, Trash2, Ungroup } from '@lucide/vue'
+import { ArrowDown, ArrowUp, ChevronRight, Group, Layers, Link, Plus, Trash2, Ungroup, Unlink } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import type { RelativeStacking } from './boardStacking'
 import type { Point } from './shapes'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   position: Point
   selectionSize: number
   canGroup: boolean
   canUngroup: boolean
   canAddToGroup: boolean
   canStack: boolean
-}>()
-const emit = defineEmits<{ remove: []; dismiss: []; cancel: []; group: []; ungroup: []; addToGroup: []; pickStackTarget: [direction: RelativeStacking]; stackAtEnd: [kind: 'front' | 'back'] }>()
+  canLinkFrame?: boolean
+  canUnlinkFrame?: boolean
+}>(), { canLinkFrame: false, canUnlinkFrame: false })
+const emit = defineEmits<{ remove: []; dismiss: []; cancel: []; group: []; ungroup: []; addToGroup: []; linkFrame: []; unlinkFrame: []; pickStackTarget: [direction: RelativeStacking]; stackAtEnd: [kind: 'front' | 'back'] }>()
 const menu = useTemplateRef<HTMLDivElement>('menu')
 const position = shallowRef(props.position)
 const layerMode = ref<'hover' | 'activated'>()
@@ -209,6 +211,22 @@ onUnmounted(() => {
           aria-hidden="true"
         />
         Ungroup
+      </button>
+      <button
+        v-if="canUnlinkFrame"
+        type="button"
+        @click="emit('unlinkFrame')"
+      >
+        <Unlink aria-hidden="true" />
+        Unlink from frame
+      </button>
+      <button
+        v-if="canLinkFrame"
+        type="button"
+        @click="emit('linkFrame')"
+      >
+        <Link aria-hidden="true" />
+        Link to frame
       </button>
       <template v-if="canStack">
         <button
