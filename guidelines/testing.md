@@ -19,6 +19,6 @@ For an initialization test, use **Given** and **Then**. Mounting the component o
 
 ## Placement and commands
 
-- Place each spec in a `__tests__/` subfolder of the directory containing the source file it covers. Use the same base name with the `.spec.ts` suffix. For example, `src/features/board-editor/BoardToolbar.vue` has its spec at `src/features/board-editor/__tests__/BoardToolbar.spec.ts`.
+- Place each spec in a `__tests__/` subfolder of the directory containing the source file it covers. Use the same base name with the `.spec.ts` suffix. For example, `src/features/board-editor/components/BoardToolbar.vue` has its spec at `src/features/board-editor/components/__tests__/BoardToolbar.spec.ts`.
 - Use Vitest and Vue mounts to check rendered output and user-visible behavior. Import test functions from `vitest`.
 - Run `npm test` once or `npm run test:watch` during development.

@@ -31,3 +31,11 @@ export type BoardElement = BoardShape | BoardStroke | BoardText | BoardFrame
 export type BoardScene = readonly BoardElement[]
 
 export type BoardGroup = Readonly<{ id: string; name: string }>
+
+export type BoardRelationship = Readonly<{
+  id: string
+  kind: 'precedes'
+  fromElementId: string
+  toElementId: string
+  label?: string
+}>

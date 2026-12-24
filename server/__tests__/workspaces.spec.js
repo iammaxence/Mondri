@@ -333,3 +333,51 @@ test('should preserve element and group names when a legacy scene is saved with 
     await api.close()
   }
 })
+
+test('should preserve directed links when a board is saved and reloaded', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Connections' })
+    const path = '/boards/' + workspace.boards[0].id
+    const scene = ['ui', 'api', 'db'].map(id => ({ id, kind: 'rectangle', x: 0, y: 0, width: 96, height: 96 }))
+    const relationships = [
+      { id: 'first', kind: 'precedes', fromElementId: 'ui', toElementId: 'api', label: 'Calls' },
+      { id: 'second', kind: 'precedes', fromElementId: 'api', toElementId: 'db' },
+    ]
+    assert.equal((await api.request(path)).body.relationships, undefined)
+
+    // When
+    const saved = await api.request(path + '/scene', 'PUT', { revision: 0, scene, relationships })
+    const reloaded = await api.request(path)
+
+    // Then
+    assert.equal(saved.status, 200)
+    assert.deepEqual(reloaded.body.relationships, relationships)
+  } finally {
+    await api.close()
+  }
+})
+
+test('should reject a cyclic graph when board relationships are saved', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Connections' })
+    const path = '/boards/' + workspace.boards[0].id
+    const scene = ['a', 'b', 'c'].map(id => ({ id, kind: 'rectangle', x: 0, y: 0, width: 96, height: 96 }))
+    const relationships = ['a', 'b', 'c'].map((fromElementId, index) => ({
+      id: fromElementId, kind: 'precedes', fromElementId, toElementId: ['b', 'c', 'a'][index],
+    }))
+
+    // When
+    const result = await api.request(path + '/scene', 'PUT', { revision: 0, scene, relationships })
+
+    // Then
+    assert.equal(result.status, 400)
+    assert.match(result.body.message, /loop/)
+    assert.equal((await api.request(path)).body.revision, 0)
+  } finally {
+    await api.close()
+  }
+})

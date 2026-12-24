@@ -2,17 +2,17 @@
 
 ## Start with a feature folder
 
-Create a lowercase kebab-case folder under `src/features/` named for the capability it owns. The board editor is the starting example.
+Create a lowercase kebab-case folder under `src/features/` named for the capability it owns. Use the same subfolder names across features so files are easy to find.
 
-```text
-src/features/board-editor/
-├── index.ts
-├── BoardEditor.vue
-└── __tests__/
-    └── BoardEditor.spec.ts
-```
+| Folder | Responsibility |
+| --- | --- |
+| `components/` | Vue views and UI components, including their scoped styles |
+| `composables/` | Vue state, lifecycle, and interaction logic |
+| `domain/` | Pure rules, calculations, and feature-specific types |
+| `renderers/` | Adapters that draw feature data with Konva or another renderer |
+| `services/` | API clients and storage adapters |
 
-Keep the feature's components, composables, state, types, and styles together. Start with a flat folder and add subfolders as the feature grows.
+Create a folder when the feature needs it. Keep the feature’s `index.ts` at its root. For example, the board editor’s main component lives in `components/BoardEditor.vue` and its test lives in `components/__tests__/BoardEditor.spec.ts`.
 
 ## Connect the feature to the app
 

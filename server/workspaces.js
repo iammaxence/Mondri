@@ -119,6 +119,50 @@ function sceneFrom(value) {
   })
 }
 
+function relationshipsFrom(value, elements) {
+  if (!Array.isArray(value)) {
+    throw new RequestError(400, 'Invalid board relationships.')
+  }
+  const elementIds = new Set(elements.map(element => element.id))
+  const ids = new Set()
+  const incoming = new Map()
+  const outgoing = new Map()
+  const relationships = value.map(edge => {
+    const { id, kind, fromElementId, toElementId, label } = edge ?? {}
+    if (
+      typeof id !== 'string' || !id.trim() || ids.has(id) || kind !== 'precedes' ||
+      !elementIds.has(fromElementId) || !elementIds.has(toElementId) || fromElementId === toElementId ||
+      (label !== undefined && (typeof label !== 'string' || label.length > 120))
+    ) {
+      throw new RequestError(400, 'Invalid board relationship.')
+    }
+    const targets = outgoing.get(fromElementId) ?? new Set()
+    if (targets.has(toElementId)) {
+      throw new RequestError(400, 'Duplicate board relationship.')
+    }
+    ids.add(id)
+    targets.add(toElementId)
+    outgoing.set(fromElementId, targets)
+    incoming.set(toElementId, (incoming.get(toElementId) ?? 0) + 1)
+    return { id, kind, fromElementId, toElementId, ...(label?.trim() ? { label: label.trim() } : {}) }
+  })
+
+  const pending = [...elementIds].filter(id => !incoming.has(id))
+  for (let index = 0; index < pending.length; index++) {
+    for (const target of outgoing.get(pending[index]) ?? []) {
+      const remaining = incoming.get(target) - 1
+      incoming.set(target, remaining)
+      if (remaining === 0) {
+        pending.push(target)
+      }
+    }
+  }
+  if (pending.length !== elementIds.size) {
+    throw new RequestError(400, 'Board relationships cannot form a loop.')
+  }
+  return relationships
+}
+
 async function jsonBody(request) {
   if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
     throw new RequestError(415, 'Use application/json.')
@@ -306,7 +350,7 @@ export function createWorkspaceServer(filename) {
       return [200, { instructions }]
     }
     if (boardRoute && method === 'PUT' && boardRoute[2]) {
-      const { revision, scene, groups } = await jsonBody(request)
+      const { revision, scene, groups, relationships } = await jsonBody(request)
       if (!Number.isSafeInteger(revision) || revision < 0) {
         throw new RequestError(400, 'Invalid board revision.')
       }
@@ -326,6 +370,18 @@ export function createWorkspaceServer(filename) {
           return { id: group.id, name: nameFrom(group.name) }
         })
         content = { scene: elements, groups: records }
+      }
+      if (relationships !== undefined) {
+        content = { ...(Array.isArray(content) ? { scene: content } : content), relationships: relationshipsFrom(relationships, elements) }
+      } else {
+        const previous = JSON.parse(requireRecord(getBoard, boardRoute[1]).scene).relationships
+        if (previous?.length) {
+          const ids = new Set(elements.map(element => element.id))
+          content = {
+            ...(Array.isArray(content) ? { scene: content } : content),
+            relationships: previous.filter(edge => ids.has(edge.fromElementId) && ids.has(edge.toElementId)),
+          }
+        }
       }
       const result = setScene.run(JSON.stringify(content), boardRoute[1], revision)
       if (!result.changes) {

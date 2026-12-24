@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import type { BoardRelationship } from '../../../../shared/boardScene'
+import { connectorPoints, relationshipError } from '../boardRelationships'
+
+const edges: readonly BoardRelationship[] = [
+  { id: '1', kind: 'precedes', fromElementId: 'ui', toElementId: 'api' },
+  { id: '2', kind: 'precedes', fromElementId: 'api', toElementId: 'db' },
+]
+
+describe('Board relationships', () => {
+  it.each([
+    ['ui', 'db', undefined],
+    ['db', 'ui', 'This connection would create a loop.'],
+    ['ui', 'api', 'These elements already have this connection.'],
+    ['api', 'api', 'Choose a different element.'],
+  ])('should validate the order when connecting %s to %s', (from, to, expected) => {
+    // Given
+    const graph = edges
+
+    // When
+    const error = relationshipError(graph, from, to)
+
+    // Then
+    expect(error).toBe(expected)
+  })
+
+  it('should ignore the original edge when checking a reversal', () => {
+    // Given
+    const graph = edges
+
+    // When
+    const error = relationshipError(graph, 'api', 'ui', '1')
+
+    // Then
+    expect(error).toBeUndefined()
+  })
+
+  it('should approach both top edges when two endpoints overlap', () => {
+    // Given
+    const first = { x: 10, y: 10, width: 40, height: 40 }
+    const second = { x: 20, y: 20, width: 40, height: 40 }
+
+    // When
+    const points = connectorPoints(first, second, 18)
+
+    // Then
+    expect(points).toEqual([30, 10, 30, -8, 40, -8, 40, 20])
+  })
+})

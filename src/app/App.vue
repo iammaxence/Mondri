@@ -271,6 +271,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           v-model:text-style="textStyle"
           :initial-shapes="activeBoard.scene"
           :initial-groups="activeBoard.groups"
+          :initial-relationships="activeBoard.relationships"
           :initial-history="boardHistories.get(activeBoard.id)"
           :groups-open="groupsOpen"
           :initial-offset="boardOffsets.get(activeBoard.id)"
