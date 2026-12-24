@@ -11,10 +11,11 @@ import { emptyBoardHistory, recordBoardEdit, stepBoardHistory } from '../domain/
 import type { BoardHistory } from '../domain/boardHistory'
 import { createShape, minimumShapeSize } from '../domain/shapes'
 import type { Point, ShapeBounds, ShapeKind } from '../domain/shapes'
-import type { BoardElement, BoardFrame, BoardGroup, BoardRelationship, BoardScene, BoardStroke, BoardText, FramePreset } from '../../../shared/boardScene'
-import { assignFrames, containingFrame, defaultFrameBackground, frameDragLimits, frameEditFits, presetFrameBounds, setFrameLinks } from '../domain/boardFrames'
+import type { BoardElement, BoardGroup, BoardRelationship, BoardScene, BoardStroke, BoardText, FramePreset } from '../../../shared/boardScene'
+import { assignFrames, frameDragLimits, frameEditFits, setFrameLinks } from '../domain/boardFrames'
 import { attachConnectors } from '../renderers/connectorRenderer'
 import { relationshipError } from '../domain/boardRelationships'
+import { useBoardFrames } from './useBoardFrames'
 import { duplicateElements, elementsToDuplicate } from '../domain/boardDuplication'
 
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
@@ -29,9 +30,7 @@ export function useBoardShapes(
   initialRelationships: readonly BoardRelationship[] = [],
 ) {
   const pendingShape = ref<ShapeKind>()
-  const pendingFrame = ref<FramePreset>()
   const isPlacingShape = computed(() => pendingShape.value !== undefined)
-  const isPlacingFrame = computed(() => pendingFrame.value !== undefined)
   const contextElementId = shallowRef<string>()
   const relationships = shallowRef(initialRelationships)
   const shapeMenuPosition = shallowRef<Point>()
@@ -56,6 +55,25 @@ export function useBoardShapes(
     limits: ReturnType<typeof frameDragLimits>
   } | undefined
   let history = historyOptions?.initial ?? emptyBoardHistory
+
+  const {
+    pendingFrame, isPlacingFrame, selectedFrame, canUnlinkFrame, linkTarget, linkFrame, unlinkFrame,
+    prepareFrame: queueFramePlacement, cancelFramePlacement, placePresetFrame, placeFreeFrame, setFrameBackground,
+  } = useBoardFrames({
+    scene: shapes,
+    selected: selectedElements,
+    commit,
+    onLinkChange: closeShapeMenu,
+    onPlace(frame, scene) {
+      renderElement?.(frame)
+      commit(scene)
+      syncStack(scene)
+      selectIds?.([frame.id])
+    },
+    onBackgroundChange(id, background) {
+      nodes.get(id)?.fill(background ?? '')
+    },
+  })
 
   const canDragShapes = computed(() => !shapeEditingBlocked.value && !isPlacingShape.value && !isPlacingFrame.value)
   watch(canDragShapes, (enabled) => {
@@ -92,14 +110,14 @@ export function useBoardShapes(
     cancelShapePlacement()
     closeShapeMenu()
     clearSelection()
-    pendingFrame.value = preset
+    queueFramePlacement(preset)
   }
 
   function cancelShapePlacement() {
     if (pendingFrame.value) {
       cancelMarquee?.()
     }
-    pendingFrame.value = undefined
+    cancelFramePlacement()
     pendingShape.value = undefined
   }
 
@@ -179,26 +197,6 @@ export function useBoardShapes(
 
   function sameFrameOwner(elements: readonly BoardElement[]) {
     return new Set(elements.map(element => element.frameId ?? undefined)).size <= 1
-  }
-
-  const canUnlinkFrame = computed(() => selectedElements.value.some(element => Boolean(element.frameId)))
-  const linkTarget = computed(() => selectedElements.value.some(element => element.kind === 'frame' || element.frameId)
-    ? undefined : containingFrame(shapes.value, selectedElements.value))
-
-  function unlinkFrame() {
-    const ids = new Set(selectedElements.value.filter(element => element.frameId).map(element => element.id))
-    if (ids.size) {
-      closeShapeMenu()
-      commit(setFrameLinks(shapes.value, ids, null))
-    }
-  }
-
-  function linkFrame() {
-    const frame = linkTarget.value
-    if (frame) {
-      closeShapeMenu()
-      commit(setFrameLinks(shapes.value, selectedIds.value, frame.id))
-    }
   }
 
   function groupWithinFrame(ids: ReadonlySet<string>, groupId: string) {
@@ -499,23 +497,6 @@ export function useBoardShapes(
     return true
   }
 
-  const selectedFrame = computed(() => shapes.value.find(
-    (element): element is BoardFrame => element.kind === 'frame' && selectedIds.value.has(element.id),
-  ))
-
-  function setFrameBackground(background: string | null) {
-    const frame = selectedFrame.value
-    const current = frame?.background === undefined ? defaultFrameBackground : frame.background
-    if (!frame || background === current) {
-      return
-    }
-
-    nodes.get(frame.id)?.fill(background ?? '')
-    commit(shapes.value.map(element => element.id === frame.id && element.kind === 'frame'
-      ? { ...element, background }
-      : element))
-  }
-
   function attachShapes(canvas: Konva.Stage, selectionColor?: string, editText?: (text: BoardText) => void) {
     const layer = new Konva.Layer()
     canvas.add(layer)
@@ -813,20 +794,6 @@ export function useBoardShapes(
 
     let marquee: { pointerId: number; origin: Point; additive: boolean; box: Konva.Rect } | undefined
 
-    function placeFrame(preset: FramePreset, bounds: ShapeBounds) {
-      const draft: BoardFrame = { ...bounds, id: crypto.randomUUID(), kind: 'frame', preset }
-      const scene = nameElements([...shapes.value, draft])
-      const frame = scene.find(element => element.kind === 'frame' && element.id === draft.id)
-      if (frame?.kind !== 'frame') {
-        return
-      }
-      addShapeNode(frame)
-      commit(assignFrames(scene, new Set(), frame))
-      syncStack(shapes.value)
-      pendingFrame.value = undefined
-      select([frame.id])
-    }
-
     function dismissMarquee(event?: PointerEvent) {
       if (!marquee || (event && marquee.pointerId !== event.pointerId)) {
         return
@@ -860,9 +827,7 @@ export function useBoardShapes(
       const bounds = boundsBetween(origin, point)
       if (pendingFrame.value === 'free' && event.type === 'pointerup') {
         dismissMarquee(event.evt)
-        if (bounds.width >= minimumShapeSize && bounds.height >= minimumShapeSize) {
-          placeFrame('free', bounds)
-        }
+        placeFreeFrame(bounds)
         return
       }
       const moved = Math.max(bounds.width, bounds.height) * layer.scaleX() >= 4
@@ -916,12 +881,8 @@ export function useBoardShapes(
       if (!point) {
         return
       }
-      if (pendingFrame.value) {
-        const bounds = presetFrameBounds(pendingFrame.value, point)
-        if (bounds) {
-          placeFrame(pendingFrame.value, bounds)
-          return
-        }
+      if (placePresetFrame(point)) {
+        return
       }
       if (!kind) {
         const additive = event.evt.shiftKey

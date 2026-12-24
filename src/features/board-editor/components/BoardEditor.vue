@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Konva from 'konva'
-import { computed, nextTick, ref, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import BoardConnectionsPanel from './BoardConnectionsPanel.vue'
 import BoardGroupsPanel from './BoardGroupsPanel.vue'
 import BoardMinimap from './BoardMinimap.vue'
@@ -13,11 +13,13 @@ import StackingTargetPicker from './StackingTargetPicker.vue'
 import { stackingTargets } from '../domain/boardStacking'
 import type { RelativeStacking, StackingTarget } from '../domain/boardStacking'
 import { intersectsBounds } from '../domain/boardSelection'
+import { useBoardConnections } from '../composables/useBoardConnections'
+import { useBoardText } from '../composables/useBoardText'
 import { useBoardShapes } from '../composables/useBoardShapes'
 import { emptyBoardHistory } from '../domain/boardHistory'
 import type { BoardHistory } from '../domain/boardHistory'
 import { shapeKindForShortcut } from '../domain/shapes'
-import { createBoardText, defaultTextStyle } from '../domain/boardText'
+import { defaultTextStyle } from '../domain/boardText'
 import { defaultPencilStyle } from '../domain/pencil'
 import { useBoardPencil } from '../composables/useBoardPencil'
 import { useBoardViewport } from '../composables/useBoardViewport'
@@ -43,13 +45,8 @@ const props = withDefaults(defineProps<{
 const pencilStyle = defineModel<PencilStyle>('pencilStyle', { default: () => defaultPencilStyle })
 const textStyle = defineModel<TextStyle>('textStyle', { default: () => defaultTextStyle })
 const isText = ref(false)
-const textDraft = shallowRef<BoardText>()
-const textValue = ref('')
 const isPencil = ref(false)
 const isConnecting = ref(false)
-const connectSource = ref<string>()
-const connectionInspectorId = ref<string>()
-const connectionMessage = ref('')
 const emit = defineEmits<{
   edit: [scene: BoardScene, groups: readonly BoardGroup[], relationships: readonly BoardRelationship[]]
   historyChange: [history: BoardHistory]
@@ -125,36 +122,22 @@ const {
   { initial: props.initialHistory, onChange: history => emit('historyChange', history) },
   props.initialRelationships,
 )
-const connectionElement = computed(() => scene.value.find(item => item.id === connectionInspectorId.value))
-const sourceElement = computed(() => scene.value.find(item => item.id === connectSource.value))
-watch(sourceElement, (element) => {
-  if (!element && connectSource.value) {
-    connectSource.value = undefined
-    previewStackingTarget([], ['transparent', 'transparent'])
-  }
-})
-watch(connectionElement, (element) => {
-  if (!element) {
-    connectionInspectorId.value = undefined
-  }
-})
-const textOverflow = ref(false)
-watch(() => selectedText.value?.id, () => {
-  if (!textDraft.value) {
-    textOverflow.value = false
-  }
-})
-const toolbarTextStyle = computed({
-  get: () => selectedText.value
-    ? { fontSize: selectedText.value.fontSize, alignment: selectedText.value.alignment }
-    : textStyle.value,
-  set: (format: TextStyle) => {
-    const text = selectedText.value
-    if (!text) {
-      textStyle.value = format
-    } else if (text.fontSize !== format.fontSize || text.alignment !== format.alignment) {
-      textOverflow.value = saveText({ ...text, ...format }) === false
-    }
+const {
+  textDraft, textValue, textOverflow, toolbarTextStyle, openText, startText, finishText,
+} = useBoardText({ active: isText, style: textStyle, selectedText, saveText, setTextVisible })
+const {
+  connectionElement, sourceElement, connectionMessage, openInspector, closeInspector, startConnecting,
+  leaveConnect, pickConnectionEndpoint, connectFromPanel, reverseFromPanel,
+} = useBoardConnections({
+  active: isConnecting,
+  scene,
+  connectElements,
+  reverseConnection,
+  highlightSource(id) {
+    const color = id && host.value
+      ? getComputedStyle(host.value).getPropertyValue('--color-selection-outline').trim() || '#244bff'
+      : 'transparent'
+    previewStackingTarget(id ? [id] : [], [color, color])
   },
 })
 const pencil = useBoardPencil(pencilStyle, offset, zoom, addStroke)
@@ -179,34 +162,8 @@ function chooseText() {
 }
 
 function openTextEditor(element: BoardText) {
-  textOverflow.value = false
   chooseText()
-  textStyle.value = { fontSize: element.fontSize, alignment: element.alignment }
-  textValue.value = element.text
-  textDraft.value = element
-  if (element.text) {
-    setTextVisible(element.id, false)
-  }
-}
-
-function finishText(save = true) {
-  const draft = textDraft.value
-  if (draft) {
-    const { fontSize, alignment } = textStyle.value
-    const text = textValue.value
-    const changed = text !== draft.text || fontSize !== draft.fontSize || alignment !== draft.alignment
-    if (save && text.trim() && changed && saveText({ ...draft, text, fontSize, alignment }) === false) {
-      textOverflow.value = true
-      return false
-    }
-    if (draft.text) {
-      setTextVisible(draft.id, true)
-    }
-  }
-  textOverflow.value = false
-  textDraft.value = undefined
-  isText.value = false
-  return true
+  openText(element)
 }
 
 function commitText() {
@@ -220,23 +177,12 @@ function cancelText() {
   focusCanvas()
 }
 
-function leaveConnect() {
-  if (isConnecting.value) {
-    isConnecting.value = false
-    connectSource.value = undefined
-    connectionMessage.value = ''
-    previewStackingTarget([], ['transparent', 'transparent'])
-  }
-}
-
 function chooseConnect() {
   if (!chooseSelect()) {
     return
   }
-  connectionInspectorId.value = undefined
-  connectionMessage.value = ''
   closeShapeMenu()
-  isConnecting.value = true
+  startConnecting()
   focusCanvas()
 }
 
@@ -244,23 +190,13 @@ function openConnections() {
   const id = contextElementId.value
   closeShapeMenu()
   if (id) {
-    connectionMessage.value = ''
-    connectionInspectorId.value = id
+    openInspector(id)
   }
 }
 
 function closeConnections() {
-  connectionInspectorId.value = undefined
-  connectionMessage.value = ''
+  closeInspector()
   void nextTick(focusCanvas)
-}
-
-function connectFromPanel(from: string, to: string) {
-  connectionMessage.value = connectElements(from, to) ?? 'Connection added.'
-}
-
-function reverseFromPanel(id: string) {
-  connectionMessage.value = reverseConnection(id) ?? 'Connection reversed.'
 }
 
 function revealConnection(id: string) {
@@ -268,40 +204,26 @@ function revealConnection(id: string) {
 }
 
 function handleBoardClick(event: MouseEvent) {
-  if (isConnecting.value && event.button === 0 && host.value) {
-    const { left, top } = host.value.getBoundingClientRect()
-    const hit = stage?.getIntersection({ x: event.clientX - left, y: event.clientY - top })?.id()
-    if (!hit || !scene.value.some(item => item.id === hit)) {
-      return
-    }
-
-    const source = connectSource.value
-    connectionMessage.value = source ? connectElements(source, hit) ?? '' : ''
-    if (!connectionMessage.value) {
-      connectSource.value = hit
-      const color = getComputedStyle(host.value).getPropertyValue('--color-selection-outline').trim()
-      previewStackingTarget([hit], [color || '#244bff', color || '#244bff'])
-    }
-    return
-  }
-  handleTextClick(event)
-}
-
-function handleTextClick(event: MouseEvent) {
-  if (!isText.value || textDraft.value || event.button !== 0 || !host.value) {
+  if (event.button !== 0 || !host.value || (!isConnecting.value && (!isText.value || textDraft.value))) {
     return
   }
 
   const { left, top } = host.value.getBoundingClientRect()
   const position = { x: event.clientX - left, y: event.clientY - top }
   const id = stage?.getIntersection(position)?.id()
+  if (isConnecting.value) {
+    if (id) {
+      pickConnectionEndpoint(id)
+    }
+    return
+  }
+
   const existing = scene.value.find(item => item.id === id)
-  openTextEditor(existing?.kind === 'text' ? existing : createBoardText(
-    crypto.randomUUID(),
-    boardPointAt(position, offset.value, zoom.value),
-    textStyle.value,
-    (viewportSize.value.width - position.x) / zoom.value,
-  ))
+  if (existing?.kind === 'text') {
+    openTextEditor(existing)
+  } else {
+    startText(boardPointAt(position, offset.value, zoom.value), (viewportSize.value.width - position.x) / zoom.value)
+  }
 }
 
 function finishTextOnOutsideClick(event: PointerEvent) {
