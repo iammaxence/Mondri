@@ -1,7 +1,7 @@
 import Konva from 'konva'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyShapeBounds, applyStroke, createShapeNode, createStrokeNode, readShapeBounds, readStroke } from '../shapeRenderer'
-import type { BoardShape, BoardStroke } from '../../../shared/boardScene'
+import { applyShapeBounds, applyStroke, bakeGroupedText, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke } from '../shapeRenderer'
+import type { BoardShape, BoardStroke, BoardText } from '../../../shared/boardScene'
 import { stubKonvaDrawing } from '../../../../tests/fixtures/konvaDrawing'
 
 beforeEach(stubKonvaDrawing)
@@ -75,6 +75,25 @@ describe('Shape rendering', () => {
     expect(node.y()).toBeCloseTo(-10)
     expect(node.radius()).toBe(2)
     expect(node.fill()).toBe(stroke.color)
+  })
+
+  it('should scale text size and its wrap width together when baking a group resize', () => {
+    // Given
+    const text: BoardText = {
+      id: 'label', kind: 'text', x: 10, y: 20, width: 120, height: 25,
+      alignment: 'center', fontSize: 20, text: 'Board label',
+    }
+    const node = createTextNode(text)
+    node.position({ x: 30, y: 40 })
+    node.scale({ x: 1.5, y: 1.5 })
+    node.rotation(40)
+
+    // When
+    const resized = bakeGroupedText(node, text)
+
+    // Then
+    expect(resized).toEqual({ ...text, x: 30, y: 40, width: 180, height: 37.5, fontSize: 30, rotation: 40 })
+    expect(node.scale()).toEqual({ x: 1, y: 1 })
   })
 })
 

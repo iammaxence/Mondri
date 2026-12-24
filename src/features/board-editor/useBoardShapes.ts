@@ -1,7 +1,7 @@
 import Konva from 'konva'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
-import { applyShapeBounds, applyStroke, applyTextNode, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from './shapeRenderer'
+import { applyShapeBounds, applyStroke, applyTextNode, bakeGroupedText, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from './shapeRenderer'
 import { boundsBetween, expandSelection, intersectsBounds, selectionGrouping, setSelectionGroup, translateSelection } from './boardSelection'
 import { reorderStack } from './boardStacking'
 import type { StackingMove } from './boardStacking'
@@ -48,6 +48,7 @@ export function useBoardShapes(
 
   function clearSelection() {
     cancelMarquee?.()
+    transformer?.stopTransform()
     selectedIds.value = new Set()
     transformer?.nodes([])
   }
@@ -261,6 +262,7 @@ export function useBoardShapes(
     }
 
     commit(next)
+    selectIds?.(selectedIds.value)
   }
 
   function groupSelection() {
@@ -332,6 +334,41 @@ export function useBoardShapes(
 
     layer.on('scaleXChange', resizeHandles)
 
+    function finishTransform(targets: readonly Konva.Node[], grouped: boolean) {
+      const transformed = new Map(targets.map(node => [node.id(), node]))
+      const current = shapes.value
+      const next = current.map(element => {
+        const node = transformed.get(element.id)
+        if (!(node instanceof Konva.Shape)) {
+          return element
+        }
+
+        if (element.kind === 'stroke') {
+          const updated = readStroke(node, element)
+          applyStroke(node, updated)
+          return updated
+        }
+
+        if (element.kind === 'text') {
+          if (!(node instanceof Konva.Text)) {
+            return element
+          }
+          return grouped ? bakeGroupedText(node, element) : readTextPlacement(node, element)
+        }
+
+        const bounds = readShapeBounds(node)
+        applyShapeBounds(node, bounds)
+        const rotation = node.rotation() || undefined
+        return bounds.x === element.x && bounds.y === element.y &&
+          bounds.width === element.width && bounds.height === element.height && rotation === (element.rotation || undefined)
+          ? element : { ...element, ...bounds, rotation }
+      })
+      transformer?.forceUpdate()
+      if (next.some((element, index) => element !== current[index])) {
+        commit(next)
+      }
+    }
+
     function select(ids: Iterable<string>) {
       const selectionIds = expandSelection(shapes.value, new Set(ids))
       const selection = [...nodes.values()].filter(node => selectionIds.has(node.id()))
@@ -353,15 +390,36 @@ export function useBoardShapes(
         })
         layer.add(transformer)
         resizeHandles()
+
+        let changed = false
+        transformer.on('transformstart', () => { changed = false })
+        transformer.on('transform', () => { changed = true })
+        transformer.on('transformend', () => {
+          const targets = transformer?.nodes() ?? []
+          if (targets.length > 1 && changed) {
+            finishTransform(targets, true)
+          }
+        })
       }
 
       const [node] = selection
-      transformer.resizeEnabled(selection.length === 1)
-      transformer.rotateEnabled(selection.length === 1)
+      const selected = shapes.value.filter(element => selectionIds.has(element.id))
+      const groupId = selected[0]?.groupId
+      const singleGroup = selection.length > 1 && !!groupId && selected.every(element => element.groupId === groupId)
+      transformer.resizeEnabled(selection.length === 1 || singleGroup)
+      transformer.rotateEnabled(selection.length === 1 || singleGroup)
       transformer.nodes([...selection])
       transformer.moveToTop()
       if (selection.length !== 1 || !node) {
-        transformer.ignoreStroke(false)
+        transformer.keepRatio(true)
+        transformer.enabledAnchors(corners)
+        // Shape outlines keep a fixed width. Exclude them from the scaling box
+        // so their changing share of its size cannot distort later drag steps.
+        transformer.ignoreStroke(singleGroup && selected.some(element => element.kind !== 'stroke'))
+        transformer.boundBoxFunc((previous, next) => {
+          const { x, y } = layer.getAbsoluteScale()
+          return next.width < x || next.height < y ? previous : next
+        })
         return
       }
 
@@ -386,7 +444,11 @@ export function useBoardShapes(
         : shape.kind === 'text' ? createTextNode(shape)
         : createShapeNode(shape)
       if (node instanceof Konva.Text) {
-        node.on('transform', () => reflowTextNode(node))
+        node.on('transform', () => {
+          if ((transformer?.nodes().length ?? 0) <= 1) {
+            reflowTextNode(node)
+          }
+        })
       }
 
       node.on('dragstart', () => {
@@ -415,32 +477,8 @@ export function useBoardShapes(
       })
 
       node.on('transformend', () => {
-        const current = shapes.value
-        const next = shapes.value.map(element => {
-          if (element.id !== shape.id) {
-            return element
-          }
-
-          if (element.kind === 'stroke') {
-            const updated = readStroke(node, element)
-            applyStroke(node, updated)
-            return updated
-          }
-
-          if (element.kind === 'text' && node instanceof Konva.Text) {
-            return readTextPlacement(node, element)
-          }
-
-          const bounds = readShapeBounds(node)
-          applyShapeBounds(node, bounds)
-          const rotation = node.rotation() || undefined
-          return bounds.x === element.x && bounds.y === element.y &&
-            bounds.width === element.width && bounds.height === element.height && rotation === (element.rotation || undefined)
-            ? element : { ...element, ...bounds, rotation }
-        })
-        transformer?.forceUpdate()
-        if (next.some((element, index) => element !== current[index])) {
-          commit(next)
+        if ((transformer?.nodes().length ?? 0) <= 1) {
+          finishTransform([node], false)
         }
       })
       nodes.set(shape.id, node)

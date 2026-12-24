@@ -154,3 +154,17 @@ export function readTextPlacement(node: Konva.Text, label: BoardText): BoardText
     rotation: node.rotation() || undefined,
   }
 }
+
+export function bakeGroupedText(node: Konva.Text, label: BoardText): BoardText {
+  const scale = Math.abs(node.scaleX() - 1) < 1e-10 ? 1 : node.scaleX()
+  const updated = {
+    ...label,
+    x: node.x(),
+    y: node.y(),
+    width: label.width * scale,
+    fontSize: label.fontSize * scale,
+    rotation: node.rotation() || undefined,
+  }
+  applyTextNode(node, updated)
+  return { ...updated, height: node.height() }
+}

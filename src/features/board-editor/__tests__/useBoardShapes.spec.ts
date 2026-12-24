@@ -179,6 +179,67 @@ describe('Board shape state', () => {
     }
   })
 
+  it('should enable proportional resize and rotation when loose elements become a group', () => {
+    // Given
+    const other = { ...rectangle, id: 'other', x: 250 }
+    const { stage, layer, shapes } = setupShapes([rectangle, other])
+    stage.fire('pointerdown', { target: layer.findOne('#rect'), evt: new PointerEvent('pointerdown') })
+    stage.fire('pointerdown', { target: layer.findOne('#other'), evt: new PointerEvent('pointerdown', { shiftKey: true }) })
+    const handles = layer.findOne<Konva.Transformer>('Transformer')!
+    expect(handles.resizeEnabled()).toBe(false)
+
+    try {
+      // When
+      shapes.groupSelection()
+
+      // Then
+      expect(handles.resizeEnabled()).toBe(true)
+      expect(handles.rotateEnabled()).toBe(true)
+      expect(handles.keepRatio()).toBe(true)
+      expect(handles.enabledAnchors()).toEqual(['top-left', 'top-right', 'bottom-left', 'bottom-right'])
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should commit all members in one edit when a mixed group is transformed', () => {
+    // Given
+    const shape = { ...rectangle, groupId: 'pair' }
+    const text: BoardText = {
+      id: 'label', kind: 'text', x: 260, y: 20, width: 120, height: 25,
+      alignment: 'left', fontSize: 20, text: 'Label', groupId: 'pair',
+    }
+    const { stage, layer, onEdit, shapes } = setupShapes([shape, text])
+    const box = layer.findOne<Konva.Shape>('#rect')!
+    const label = layer.findOne<Konva.Text>('#label')!
+    stage.fire('pointerdown', { target: box, evt: new PointerEvent('pointerdown') })
+    const handles = layer.findOne<Konva.Transformer>('Transformer')!
+    const before = shapes.scene.value
+
+    try {
+      // When
+      handles.fire('transformstart')
+      for (const [node, position] of [[box, { x: 10, y: 12 }], [label, { x: 10, y: 502 }]] as const) {
+        node.position(position)
+        node.rotation(90)
+        node.scale({ x: 2, y: 2 })
+        handles.fire('transform', { target: node })
+        node.fire('transform')
+      }
+      handles.fire('transformend')
+      box.fire('transformend')
+      label.fire('transformend')
+
+      // Then
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([
+        { ...before[0], x: 10, y: 12, width: 288, height: 192, rotation: 90 },
+        { ...before[1], x: 10, y: 502, width: 240, height: 50, fontSize: 40, rotation: 90 },
+      ], [{ id: 'pair', name: 'Group 1' }])
+    } finally {
+      stage.destroy()
+    }
+  })
+
   it('should include intersected elements when a selection box is dragged across a zoomed board', () => {
     // Given
     const other = { ...rectangle, id: 'other', x: 150 }
