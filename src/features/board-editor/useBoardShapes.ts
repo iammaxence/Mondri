@@ -7,6 +7,8 @@ import { reorderStack } from './boardStacking'
 import type { StackingMove } from './boardStacking'
 import { boardName, nameElements, resolveGroups } from './boardNames'
 import { minimumTextWidth } from './boardText'
+import { emptyBoardHistory, recordBoardEdit, stepBoardHistory } from './boardHistory'
+import type { BoardHistory } from './boardHistory'
 import { createShape, minimumShapeSize } from './shapes'
 import type { Point, ShapeBounds, ShapeKind } from './shapes'
 import type { BoardElement, BoardGroup, BoardScene, BoardStroke, BoardText } from '../../shared/boardScene'
@@ -19,6 +21,7 @@ export function useBoardShapes(
   shapeEditingBlocked: Readonly<Ref<boolean>>,
   onEdit: (shapes: BoardScene, groups: readonly BoardGroup[]) => void,
   initialGroups: readonly BoardGroup[] = [],
+  historyOptions?: { initial: BoardHistory; onChange: (history: BoardHistory) => void },
 ) {
   const pendingShape = ref<ShapeKind>()
   const isPlacingShape = computed(() => pendingShape.value !== undefined)
@@ -33,6 +36,8 @@ export function useBoardShapes(
   let transformer: Konva.Transformer | undefined
   let contentLayer: Konva.Layer | undefined
   let preview: Konva.Rect | undefined
+  let drag: { node: Konva.Shape; origin: Point; ids: ReadonlySet<string> } | undefined
+  let history = historyOptions?.initial ?? emptyBoardHistory
 
   const canDragShapes = computed(() => !shapeEditingBlocked.value && !isPlacingShape.value)
   watch(canDragShapes, (enabled) => {
@@ -72,8 +77,49 @@ export function useBoardShapes(
   }
 
   function commit(scene: BoardScene, records = groups.value) {
+    if (scene === shapes.value && records === groups.value) {
+      return
+    }
+
+    history = recordBoardEdit(history, { scene: shapes.value, groups: groups.value })
     shapes.value = nameElements(scene)
     groups.value = resolveGroups(shapes.value, records)
+    historyOptions?.onChange(history)
+    onEdit(shapes.value, groups.value)
+  }
+
+  function restoreHistory(direction: 'undo' | 'redo') {
+    if (drag || transformer?.isTransforming()) {
+      return
+    }
+
+    const current = { scene: shapes.value, groups: groups.value }
+    const step = stepBoardHistory(history, current, direction)
+    if (!step) {
+      return
+    }
+
+    const selection = selectedIds.value
+    clearSelection()
+    closeShapeMenu()
+    const nextElements = new Map(step.snapshot.scene.map(element => [element.id, element]))
+    current.scene.forEach(element => {
+      if (nextElements.get(element.id) !== element) {
+        nodes.get(element.id)?.destroy()
+        nodes.delete(element.id)
+      }
+    })
+    shapes.value = step.snapshot.scene
+    groups.value = step.snapshot.groups
+    shapes.value.forEach((element, index) => {
+      const node = nodes.get(element.id) ?? renderElement?.(element)
+      node?.zIndex(index)
+    })
+    selectIds?.([...selection].filter(id => nextElements.has(id)))
+    contentLayer?.draw()
+
+    history = step.history
+    historyOptions?.onChange(history)
     onEdit(shapes.value, groups.value)
   }
 
@@ -335,8 +381,6 @@ export function useBoardShapes(
 
     selectIds = select
 
-    let drag: { node: Konva.Shape; origin: Point; ids: ReadonlySet<string> } | undefined
-
     function addShapeNode(shape: BoardElement) {
       const node = shape.kind === 'stroke' ? createStrokeNode(shape)
         : shape.kind === 'text' ? createTextNode(shape)
@@ -371,6 +415,7 @@ export function useBoardShapes(
       })
 
       node.on('transformend', () => {
+        const current = shapes.value
         const next = shapes.value.map(element => {
           if (element.id !== shape.id) {
             return element
@@ -388,10 +433,15 @@ export function useBoardShapes(
 
           const bounds = readShapeBounds(node)
           applyShapeBounds(node, bounds)
-          return { ...element, ...bounds, rotation: node.rotation() || undefined }
+          const rotation = node.rotation() || undefined
+          return bounds.x === element.x && bounds.y === element.y &&
+            bounds.width === element.width && bounds.height === element.height && rotation === (element.rotation || undefined)
+            ? element : { ...element, ...bounds, rotation }
         })
         transformer?.forceUpdate()
-        commit(next)
+        if (next.some((element, index) => element !== current[index])) {
+          commit(next)
+        }
       })
       nodes.set(shape.id, node)
       node.draggable(canDragShapes.value)
@@ -565,6 +615,7 @@ export function useBoardShapes(
     reveal,
     previewStackingTarget,
     changeStacking,
+    restoreHistory,
     selectedText: computed(() => {
       if (selectedIds.value.size !== 1) {
         return

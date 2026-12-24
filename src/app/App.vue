@@ -2,7 +2,7 @@
 import { Group, PanelLeft, Search } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { BoardEditor, defaultPencilStyle, defaultTextStyle } from '../features/board-editor'
-import type { BoardOffset } from '../features/board-editor'
+import type { BoardHistory, BoardOffset } from '../features/board-editor'
 import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces, workspaceIdentityTokens } from '../features/workspaces'
 import type { WorkspaceEntry, DialogMode, FinderResult, WorkspacePigment } from '../features/workspaces'
 
@@ -25,10 +25,12 @@ const pencilStyle = ref(defaultPencilStyle)
 const textStyle = ref(defaultTextStyle)
 const boardOffsets = new Map<string, BoardOffset>()
 const boardZoomLevels = new Map<string, number>()
+const boardHistories = new Map<string, BoardHistory>()
 
-function forgetViewport(id: string) {
+function forgetBoardSession(id: string) {
   boardOffsets.delete(id)
   boardZoomLevels.delete(id)
+  boardHistories.delete(id)
 }
 const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string; deletion?: WorkspaceEntry }>()
 
@@ -60,9 +62,9 @@ async function confirmDelete() {
   }
 
   if (target.kind === 'workspace') {
-    target.entry.boards.forEach(board => forgetViewport(board.id))
+    target.entry.boards.forEach(board => forgetBoardSession(board.id))
   } else {
-    forgetViewport(target.entry.id)
+    forgetBoardSession(target.entry.id)
   }
   dialog.value = undefined
 }
@@ -260,7 +262,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
       />
       <main
         class="app-board"
-        :inert="switching"
+        :inert="switching || undefined"
       >
         <BoardEditor
           v-if="activeBoard"
@@ -269,11 +271,13 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           v-model:text-style="textStyle"
           :initial-shapes="activeBoard.scene"
           :initial-groups="activeBoard.groups"
+          :initial-history="boardHistories.get(activeBoard.id)"
           :groups-open="groupsOpen"
           :initial-offset="boardOffsets.get(activeBoard.id)"
           :initial-zoom="boardZoomLevels.get(activeBoard.id)"
           @close-groups="closeGroups"
           @edit="editBoard"
+          @history-change="boardHistories.set(activeBoard.id, $event)"
           @viewport-move="boardOffsets.set(activeBoard.id, $event)"
           @viewport-zoom="boardZoomLevels.set(activeBoard.id, $event)"
         />

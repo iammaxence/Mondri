@@ -42,9 +42,11 @@ class Layer {
   scale() {}
   on() {}
   add() {}
+  draw() {}
 }
 
 class Line {
+  zIndex() {}
   position() { return { x: 0, y: 0 } }
   points() {}
   id() {}
@@ -111,4 +113,13 @@ export function stubPointerCapture(host: HTMLElement) {
   host.setPointerCapture = pointerId => { captured.add(pointerId) }
   host.hasPointerCapture = pointerId => captured.has(pointerId)
   host.releasePointerCapture = pointerId => { captured.delete(pointerId) }
+}
+
+export function sendPointer(canvas: HTMLElement, type: string, clientX: number, clientY: number) {
+  canvas.querySelector('canvas')!.dispatchEvent(new PointerEvent(type, {
+    bubbles: true,
+    pointerId: 1,
+    clientX,
+    clientY,
+  }))
 }

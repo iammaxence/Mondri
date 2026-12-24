@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import BoardEditor from '../BoardEditor.vue'
-import { stubCanvasResizeObserver, stubPointerCapture } from '../../../../tests/fixtures/boardCanvas'
+import { sendPointer, stubCanvasResizeObserver, stubPointerCapture } from '../../../../tests/fixtures/boardCanvas'
 
 vi.mock('konva', async () => (await import('../../../../tests/fixtures/boardCanvas')).konvaMock)
 
@@ -78,14 +78,53 @@ function mountEditor(initialOffset = { x: 0, y: 0 }) {
   }
 }
 
-function sendPointer(canvas: HTMLElement, type: string, clientX: number, clientY: number) {
-  canvas.querySelector('canvas')!.dispatchEvent(new PointerEvent(type, {
-    bubbles: true,
-    pointerId: 1,
-    clientX,
-    clientY,
-  }))
-}
+describe('Board undo and redo', () => {
+  it('should restore a complete stroke when using undo followed by redo', () => {
+    // Given
+    const { canvas, selectTool, onEdit, cleanup } = mountEditor()
+    selectTool('Pencil')
+    sendPointer(canvas, 'pointerdown', 70, 50)
+    sendPointer(canvas, 'pointermove', 90, 60)
+    sendPointer(canvas, 'pointerup', 120, 45)
+    const [scene, groups] = onEdit.mock.calls[0]!
+
+    try {
+      // When
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ctrlKey: true, key: 'z' }))
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, metaKey: true, shiftKey: true, key: 'Z' }))
+
+      // Then
+      expect(onEdit).toHaveBeenNthCalledWith(2, [], [])
+      expect(onEdit).toHaveBeenNthCalledWith(3, scene, groups)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('should let the browser handle undo when the text input has focus', async () => {
+    // Given
+    const { canvas, container, selectTool, onEdit, cleanup } = mountEditor()
+    selectTool('Pencil')
+    sendPointer(canvas, 'pointerdown', 70, 50)
+    sendPointer(canvas, 'pointerup', 120, 45)
+    selectTool('Text')
+    canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 125, clientY: 40 }))
+    await nextTick()
+    const input = container.querySelector<HTMLTextAreaElement>('[aria-label="Board text"]')!
+
+    try {
+      // When
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: true, key: 'z' })
+      input.dispatchEvent(event)
+
+      // Then
+      expect(event.defaultPrevented).toBe(false)
+      expect(onEdit).toHaveBeenCalledOnce()
+    } finally {
+      cleanup()
+    }
+  })
+})
 
 describe('Canvas panning', () => {
   it('should activate the grab cursor when the Pan tool is clicked', async () => {

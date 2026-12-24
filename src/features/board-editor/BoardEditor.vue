@@ -13,6 +13,8 @@ import { stackingTargets } from './boardStacking'
 import type { RelativeStacking, StackingTarget } from './boardStacking'
 import { intersectsBounds } from './boardSelection'
 import { useBoardShapes } from './useBoardShapes'
+import { emptyBoardHistory } from './boardHistory'
+import type { BoardHistory } from './boardHistory'
 import { shapeKindForShortcut } from './shapes'
 import { createBoardText, defaultTextStyle } from './boardText'
 import { defaultPencilStyle } from './pencil'
@@ -21,9 +23,17 @@ import { useBoardViewport } from './useBoardViewport'
 import type { Point, ShapeKind } from './shapes'
 import type { BoardGroup, BoardScene, BoardText, PencilStyle, TextStyle } from '../../shared/boardScene'
 
-const props = withDefaults(defineProps<{ initialShapes?: BoardScene; initialGroups?: readonly BoardGroup[]; groupsOpen?: boolean; initialOffset?: Point; initialZoom?: number }>(), {
+const props = withDefaults(defineProps<{
+  initialShapes?: BoardScene
+  initialGroups?: readonly BoardGroup[]
+  initialHistory?: BoardHistory
+  groupsOpen?: boolean
+  initialOffset?: Point
+  initialZoom?: number
+}>(), {
   initialShapes: () => [],
   initialGroups: () => [],
+  initialHistory: () => emptyBoardHistory,
   initialOffset: () => ({ x: 0, y: 0 }),
   initialZoom: 1,
 })
@@ -33,7 +43,13 @@ const isText = ref(false)
 const textDraft = shallowRef<BoardText>()
 const textValue = ref('')
 const isPencil = ref(false)
-const emit = defineEmits<{ edit: [scene: BoardScene, groups: readonly BoardGroup[]]; closeGroups: []; viewportMove: [offset: Point]; viewportZoom: [zoom: number] }>()
+const emit = defineEmits<{
+  edit: [scene: BoardScene, groups: readonly BoardGroup[]]
+  historyChange: [history: BoardHistory]
+  closeGroups: []
+  viewportMove: [offset: Point]
+  viewportZoom: [zoom: number]
+}>()
 const editor = useTemplateRef<HTMLDivElement>('editor')
 const toolbar = useTemplateRef<InstanceType<typeof BoardToolbar>>('toolbar')
 const host = useTemplateRef<HTMLDivElement>('host')
@@ -58,6 +74,7 @@ const {
   reveal,
   previewStackingTarget,
   changeStacking,
+  restoreHistory,
   selectedText,
   isPlacingShape,
   prepareShape,
@@ -77,7 +94,13 @@ const {
   openSelectionMenu,
   closeShapeMenu,
   shapeMenuPosition,
-} = useBoardShapes(props.initialShapes, computed(() => isPanning.value || isPencil.value || isText.value), (scene, groups) => emit('edit', scene, groups), props.initialGroups)
+} = useBoardShapes(
+  props.initialShapes,
+  computed(() => isPanning.value || isPencil.value || isText.value),
+  (scene, groups) => emit('edit', scene, groups),
+  props.initialGroups,
+  { initial: props.initialHistory, onChange: history => emit('historyChange', history) },
+)
 const toolbarTextStyle = computed({
   get: () => selectedText.value
     ? { fontSize: selectedText.value.fontSize, alignment: selectedText.value.alignment }
@@ -298,6 +321,30 @@ function handleShapeShortcut(event: KeyboardEvent) {
   queueShape(kind)
 }
 
+function handleHistoryShortcut(event: KeyboardEvent) {
+  if (
+    event.key.toLowerCase() !== 'z' || (!event.ctrlKey && !event.metaKey) ||
+    event.altKey || event.defaultPrevented || event.isComposing
+  ) {
+    return
+  }
+
+  const target = event.target
+  if (
+    textDraft.value || document.querySelector('dialog[open]') || editor.value?.closest('[inert]') ||
+    (target instanceof HTMLElement && (
+      target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]')
+    ))
+  ) {
+    return
+  }
+
+  event.preventDefault()
+  if (!pencil.drawing() && !isDragging.value) {
+    restoreHistory(event.shiftKey ? 'redo' : 'undo')
+  }
+}
+
 function handleCanvasKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     chooseSelect()
@@ -454,11 +501,13 @@ onMounted(() => {
   })
   observer.observe(container)
   document.addEventListener('keydown', handleShapeShortcut)
+  document.addEventListener('keydown', handleHistoryShortcut)
   document.addEventListener('pointerdown', finishTextOnOutsideClick, true)
 })
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleShapeShortcut)
+  document.removeEventListener('keydown', handleHistoryShortcut)
   document.removeEventListener('pointerdown', finishTextOnOutsideClick, true)
   pencil.cancel()
   stopDrag()

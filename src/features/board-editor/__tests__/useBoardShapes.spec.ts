@@ -133,6 +133,52 @@ describe('Board shape state', () => {
     }
   })
 
+  it('should restore the pre-drag position when undo follows a completed drag', () => {
+    // Given
+    const { stage, layer, shapes, onEdit } = setupShapes([rectangle])
+    const node = layer.findOne<Konva.Shape>('#rect')!
+    stage.fire('pointerdown', { target: node, evt: new PointerEvent('pointerdown') })
+    node.fire('dragstart')
+    node.position({ x: 90, y: 120 })
+    node.fire('dragmove')
+    node.position({ x: 130, y: 150 })
+    node.fire('dragend')
+
+    try {
+      // When
+      shapes.restoreHistory('undo')
+
+      // Then
+      expect(onEdit).toHaveBeenCalledTimes(2)
+      expect(shapes.scene.value[0]).toMatchObject({ x: rectangle.x, y: rectangle.y })
+      expect(layer.findOne<Konva.Shape>('#rect')?.position()).toEqual({ x: rectangle.x, y: rectangle.y })
+      expect(shapes.selectedIds.value.has('rect')).toBe(true)
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should restore canvas order when undo reverses a layer change', () => {
+    // Given
+    const other = { ...rectangle, id: 'other' }
+    const { stage, layer, shapes } = setupShapes([rectangle, other])
+    const node = layer.findOne('#rect')!
+    stage.fire('pointerdown', { target: node, evt: new PointerEvent('pointerdown') })
+    shapes.changeStacking({ kind: 'front' })
+
+    try {
+      // When
+      shapes.restoreHistory('undo')
+
+      // Then
+      expect(shapes.scene.value.map(element => element.id)).toEqual(['rect', 'other'])
+      expect(node.zIndex()).toBe(0)
+      expect(layer.findOne('#other')?.zIndex()).toBe(1)
+    } finally {
+      stage.destroy()
+    }
+  })
+
   it('should include intersected elements when a selection box is dragged across a zoomed board', () => {
     // Given
     const other = { ...rectangle, id: 'other', x: 150 }
