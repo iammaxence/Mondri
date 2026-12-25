@@ -1,3 +1,5 @@
+import type { ElementMetadata } from '../../../shared/elementMetadata'
+import { updateElementDetails } from '../domain/boardMetadata'
 import Konva from 'konva'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -225,6 +227,18 @@ export function useBoardShapes(
     commit(shapes.value.map(element => element.id === id ? { ...element, name } : element))
     if (shapes.value.some(element => element.id === id && element.kind === 'frame')) {
       nodes.get(id)?.setAttr('frameName', name)
+    }
+  }
+
+  function saveElementDetails(id: string, name: string, metadata: ElementMetadata) {
+    const next = updateElementDetails(shapes.value, id, name, metadata)
+    if (next === shapes.value) {
+      return
+    }
+
+    commit(next)
+    if (next.some(element => element.id === id && element.kind === 'frame')) {
+      nodes.get(id)?.setAttr('frameName', name.trim())
     }
   }
 
@@ -926,6 +940,7 @@ export function useBoardShapes(
     selectedIds,
     looseSelection,
     renameElement,
+    saveElementDetails,
     renameGroup,
     addSelectionToGroup,
     canAddToGroup,

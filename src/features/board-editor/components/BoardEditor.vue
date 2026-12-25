@@ -2,6 +2,8 @@
 import Konva from 'konva'
 import { computed, nextTick, ref, onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue'
 import BoardConnectionsPanel from './BoardConnectionsPanel.vue'
+import BoardElementInspector from './BoardElementInspector.vue'
+import BoardElementMetadata from './BoardElementMetadata.vue'
 import BoardGroupsPanel from './BoardGroupsPanel.vue'
 import BoardMinimap from './BoardMinimap.vue'
 import BoardTextInput from './BoardTextInput.vue'
@@ -24,6 +26,7 @@ import { defaultPencilStyle } from '../domain/pencil'
 import { useBoardPencil } from '../composables/useBoardPencil'
 import { useBoardViewport } from '../composables/useBoardViewport'
 import type { Point, ShapeKind } from '../domain/shapes'
+import type { ElementMetadata } from '../../../shared/elementMetadata'
 import type { BoardGroup, BoardRelationship, BoardScene, BoardText, FramePreset, PencilStyle, TextStyle } from '../../../shared/boardScene'
 
 const props = withDefaults(defineProps<{
@@ -78,6 +81,7 @@ const {
   selectedIds,
   looseSelection,
   renameElement,
+  saveElementDetails,
   renameGroup,
   addSelectionToGroup,
   canAddToGroup,
@@ -186,15 +190,25 @@ function chooseConnect() {
   focusCanvas()
 }
 
-function openConnections() {
+const inspectorTab = ref<'details' | 'connections'>('details')
+
+function openElementInspector(tab: 'details' | 'connections') {
   const id = contextElementId.value
   closeShapeMenu()
   if (id) {
+    inspectorTab.value = tab
     openInspector(id)
   }
 }
 
-function closeConnections() {
+function saveInspectedDetails(name: string, metadata: ElementMetadata) {
+  const element = connectionElement.value
+  if (element) {
+    saveElementDetails(element.id, name, metadata)
+  }
+}
+
+function closeElementInspector() {
   closeInspector()
   void nextTick(focusCanvas)
 }
@@ -691,9 +705,10 @@ onUnmounted(() => {
         :can-add-to-group="Boolean(grouping.targetGroupId)"
         :can-stack="!selectedFrame && availableStackTargets.length > 0"
         :can-link-frame="Boolean(linkTarget)"
-        :can-inspect-connections="Boolean(contextElementId)"
+        :can-inspect="Boolean(contextElementId)"
         :can-unlink-frame="canUnlinkFrame"
-        @connections="openConnections"
+        @inspect="openElementInspector('details')"
+        @connections="openElementInspector('connections')"
         @cancel="cancelContextMenu"
         @dismiss="closeShapeMenu"
         @group="runContextAction(groupSelection)"
@@ -716,20 +731,33 @@ onUnmounted(() => {
       @choose="confirmStacking"
       @close="closeStacking"
     />
-    <BoardConnectionsPanel
+    <BoardElementInspector
       v-if="connectionElement"
       :key="connectionElement.id"
+      v-model:tab="inspectorTab"
       :element="connectionElement"
-      :scene="scene"
-      :relationships="relationships"
-      :message="connectionMessage"
-      @close="closeConnections"
-      @connect="connectFromPanel"
-      @reveal="revealConnection"
-      @label="labelConnection"
-      @reverse="reverseFromPanel"
-      @remove="removeConnection"
-    />
+      @close="closeElementInspector"
+    >
+      <template #details>
+        <BoardElementMetadata
+          :element="connectionElement"
+          @save="saveInspectedDetails"
+        />
+      </template>
+      <template #connections>
+        <BoardConnectionsPanel
+          :element="connectionElement"
+          :scene="scene"
+          :relationships="relationships"
+          :message="connectionMessage"
+          @connect="connectFromPanel"
+          @reveal="revealConnection"
+          @label="labelConnection"
+          @reverse="reverseFromPanel"
+          @remove="removeConnection"
+        />
+      </template>
+    </BoardElementInspector>
     <BoardGroupsPanel
       v-else-if="groupsOpen"
       :scene="scene"
@@ -771,8 +799,8 @@ onUnmounted(() => {
 }
 
 .board-layout > .board-groups-panel,
-.board-layout > .board-connections-panel {
-  inline-size: 18rem;
+.board-layout > .board-element-inspector {
+  inline-size: var(--board-drawer-inline, 18rem);
   max-inline-size: 100%;
 
   @include abstracts.at-most(tablet) {
@@ -781,6 +809,14 @@ onUnmounted(() => {
     inset: 0 0 0 auto;
     z-index: var(--layer-popover);
     box-shadow: var(--shadow-floating);
+  }
+}
+
+.board-layout > .board-element-inspector {
+  --board-drawer-inline: var(--size-sidebar-max);
+
+  @include abstracts.at-most(compact) {
+    max-inline-size: 100%;
   }
 }
 

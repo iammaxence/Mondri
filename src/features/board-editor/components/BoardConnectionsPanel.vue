@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowLeftRight, LocateFixed, Trash2, X } from '@lucide/vue'
-import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Link2, LocateFixed, Trash2 } from '@lucide/vue'
+import { computed, ref } from 'vue'
 import type { BoardElement, BoardRelationship, BoardScene } from '../../../shared/boardScene'
 
 const props = defineProps<{
@@ -10,14 +10,12 @@ const props = defineProps<{
   message: string
 }>()
 const emit = defineEmits<{
-  close: []
   connect: [from: string, to: string]
   reveal: [id: string]
   label: [id: string, value: string]
   reverse: [id: string]
   remove: [id: string]
 }>()
-const panel = useTemplateRef<HTMLElement>('panel')
 const query = ref('')
 const targetId = ref('')
 const direction = ref<'before' | 'after'>('after')
@@ -30,9 +28,9 @@ const target = computed(() => matches.value.find(element => element.id === targe
 const sections = computed(() => {
   const byId = new Map(props.scene.map(element => [element.id, element]))
   return [
-    { title: 'Comes before this element', entries: props.relationships.filter(edge => edge.toElementId === props.element.id)
+    { title: 'Comes before this element', icon: ArrowUp, entries: props.relationships.filter(edge => edge.toElementId === props.element.id)
       .map(edge => ({ edge, peer: byId.get(edge.fromElementId) })) },
-    { title: 'Comes after this element', entries: props.relationships.filter(edge => edge.fromElementId === props.element.id)
+    { title: 'Comes after this element', icon: ArrowDown, entries: props.relationships.filter(edge => edge.fromElementId === props.element.id)
       .map(edge => ({ edge, peer: byId.get(edge.toElementId) })) },
   ]
 })
@@ -47,31 +45,13 @@ function addConnection() {
     }
   }
 }
-
-onMounted(() => panel.value?.focus({ preventScroll: true }))
 </script>
 
 <template>
-  <aside
-    ref="panel"
+  <section
     class="board-connections-panel"
     aria-label="Element connections"
-    tabindex="-1"
-    @keydown.esc.stop="emit('close')"
   >
-    <header>
-      <div>
-        <h2>Connections</h2>
-        <p>{{ element.name }}</p>
-      </div>
-      <button
-        type="button"
-        aria-label="Close connections"
-        @click="emit('close')"
-      >
-        <X aria-hidden="true" />
-      </button>
-    </header>
     <form @submit.prevent="addConnection">
       <label>
         Order
@@ -111,11 +91,12 @@ onMounted(() => panel.value?.focus({ preventScroll: true }))
         type="submit"
         :disabled="!target"
       >
-        Add connection
+        <Link2 aria-hidden="true" /> Add connection
       </button>
     </form>
     <p
       v-if="message"
+      class="connection-message"
       role="status"
     >
       {{ message }}
@@ -124,9 +105,18 @@ onMounted(() => panel.value?.focus({ preventScroll: true }))
       v-for="section in sections"
       :key="section.title"
     >
-      <h3>{{ section.title }}</h3>
-      <p v-if="!section.entries.length">
-        None
+      <h3>
+        <component
+          :is="section.icon"
+          aria-hidden="true"
+        />
+        {{ section.title }}
+      </h3>
+      <p
+        v-if="!section.entries.length"
+        class="connection-empty"
+      >
+        No connections
       </p>
       <ul v-else>
         <li
@@ -135,22 +125,28 @@ onMounted(() => panel.value?.focus({ preventScroll: true }))
         >
           <div class="connection-actions">
             <button
+              class="connection-peer"
               type="button"
+              :title="peer?.name"
               :aria-label="'Locate ' + peer?.name"
               @click="emit('reveal', peer!.id)"
             >
               <LocateFixed aria-hidden="true" />
-              {{ peer?.name }}
+              <span>{{ peer?.name }}</span>
             </button>
             <button
+              class="inspector-icon"
               type="button"
+              title="Reverse connection"
               :aria-label="'Reverse connection with ' + peer?.name"
               @click="emit('reverse', edge.id)"
             >
               <ArrowLeftRight aria-hidden="true" />
             </button>
             <button
+              class="inspector-icon inspector-remove"
               type="button"
+              title="Remove connection"
               :aria-label="'Remove connection with ' + peer?.name"
               @click="emit('remove', edge.id)"
             >
@@ -169,36 +165,29 @@ onMounted(() => panel.value?.focus({ preventScroll: true }))
         </li>
       </ul>
     </section>
-  </aside>
+  </section>
 </template>
 
 <style scoped lang="scss">
 .board-connections-panel {
   display: grid;
   align-content: start;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  min-block-size: 0;
-  overflow: auto;
-  border-inline-start: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-raised);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-label);
+  gap: var(--space-5);
+  padding-block-end: var(--space-4);
 
-  header, .connection-actions {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-1);
-  }
-
-  h2, h3, p, ul {
+  h3, p, ul {
     margin: 0;
     overflow-wrap: anywhere;
   }
 
-  h2, h3 {
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--color-text-primary);
     font-size: var(--font-size-label);
+
+    svg { color: var(--color-primary-active); }
   }
 
   form, label, li, ul, section {
@@ -207,57 +196,58 @@ onMounted(() => panel.value?.focus({ preventScroll: true }))
     min-inline-size: 0;
   }
 
+  form, ul {
+    gap: var(--space-3);
+  }
+
+  section {
+    padding-block-start: var(--space-3);
+    border-block-start: var(--border-width) solid var(--color-border);
+  }
+
   ul {
     padding: 0;
     list-style: none;
   }
 
   li {
-    padding: var(--space-2);
+    padding: var(--space-3);
     border: var(--border-width) solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
   }
 
-  button, input, select {
-    min-block-size: 2rem;
-    padding: var(--space-1) var(--space-2);
-    min-inline-size: 0;
-    border: var(--border-width) solid var(--color-border);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    color: inherit;
-    font: inherit;
-  }
-
-  button {
-    display: inline-flex;
+  .connection-actions {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
-    overflow-wrap: anywhere;
+  }
 
-    &:hover:not(:disabled) {
-      background: var(--color-selection);
-    }
+  .connection-peer {
+    flex: 1;
+    justify-content: flex-start;
+    border-color: transparent;
+    color: var(--color-primary-active);
 
-    &:disabled {
-      opacity: 0.6;
+    span {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 
-  svg {
-    inline-size: 1rem;
-    block-size: 1rem;
-    flex-shrink: 0;
+  .connection-empty {
+    padding-inline-start: calc(var(--size-icon) + var(--space-3));
+    color: var(--color-text-secondary);
   }
 
-  .add-connection {
-    justify-content: center;
-    background: var(--color-primary);
-    color: var(--color-on-primary);
-
-    &:hover:not(:disabled) {
-      background: var(--color-primary-hover);
-    }
+  .connection-message {
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-selection);
+    color: var(--color-primary-active);
   }
 }
 </style>

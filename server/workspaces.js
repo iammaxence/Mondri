@@ -39,6 +39,56 @@ function pigmentsFrom(value) {
 const finite = value => typeof value === 'number' && Number.isFinite(value)
 const framePresets = new Set(['free', 'slide-wide', 'slide-standard', 'a4-portrait', 'a4-landscape', 'letter-portrait', 'letter-landscape'])
 
+const fieldKinds = new Set(['text', 'number', 'boolean', 'url'])
+
+function fieldIdFrom(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 120) {
+    throw new RequestError(400, 'Invalid metadata identifier.')
+  }
+  return value
+}
+
+function fieldValueFrom(kind, value) {
+  const valid = value === null ||
+    (kind === 'number' && finite(value)) ||
+    (kind === 'boolean' && typeof value === 'boolean') ||
+    ((kind === 'text' || kind === 'url') && typeof value === 'string' && value.length <= 20000 &&
+      (kind === 'text' || URL.canParse(value)))
+  if (!valid) {
+    throw new RequestError(400, 'Invalid metadata field value.')
+  }
+  return value
+}
+
+function fieldsFrom(value, includeValues) {
+  if (!Array.isArray(value) || value.length > 50) {
+    throw new RequestError(400, 'Use up to 50 metadata fields.')
+  }
+  const ids = new Set()
+  return value.map(field => {
+    const id = fieldIdFrom(field?.id)
+    const { name, kind } = field
+    if (!fieldKinds.has(kind) || ids.has(id)) {
+      throw new RequestError(400, 'Invalid metadata field.')
+    }
+    ids.add(id)
+    return { id, name: nameFrom(name), kind, ...(includeValues ? { value: fieldValueFrom(kind, field.value) } : {}) }
+  })
+}
+
+function metadataFrom(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new RequestError(400, 'Invalid element metadata.')
+  }
+  const { notes, type, fields } = value
+  const snapshot = type === undefined ? undefined : { id: fieldIdFrom(type?.id), name: nameFrom(type.name) }
+  return {
+    notes: textFrom(notes),
+    ...(snapshot ? { type: snapshot } : {}),
+    fields: fieldsFrom(fields, true),
+  }
+}
+
 function sceneFrom(value) {
   if (!Array.isArray(value)) {
     throw new RequestError(400, 'Invalid board scene.')
@@ -50,7 +100,7 @@ function sceneFrom(value) {
       throw new RequestError(400, 'Invalid element in board scene.')
     }
     ids.add(shape.id)
-    const { rotation, groupId, frameId, name } = shape
+    const { rotation, groupId, frameId, name, metadata } = shape
     if (rotation !== undefined && !finite(rotation)) {
       throw new RequestError(400, 'Invalid element rotation.')
     }
@@ -62,6 +112,7 @@ function sceneFrom(value) {
     }
     const placement = {
       ...(name === undefined ? {} : { name: nameFrom(name) }),
+      ...(metadata === undefined ? {} : { metadata: metadataFrom(metadata) }),
       ...(rotation === undefined ? {} : { rotation }),
       ...(groupId === undefined ? {} : { groupId }),
       ...(frameId === undefined ? {} : { frameId }),
@@ -206,6 +257,9 @@ export function createWorkspaceServer(filename) {
       workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
       pigments TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS element_types (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, fields TEXT NOT NULL
+    ) STRICT;
     CREATE INDEX IF NOT EXISTS boards_workspace_idx ON boards(workspace_id);
   `)
   const listWorkspaces = db.prepare(`
@@ -234,6 +288,10 @@ export function createWorkspaceServer(filename) {
   const setInstructions = db.prepare('UPDATE boards SET instructions = ? WHERE id = ?')
   const setScene = db.prepare('UPDATE boards SET revision = revision + 1, scene = ? WHERE id = ? AND revision = ?')
 
+  const listElementTypes = db.prepare('SELECT id, name, fields FROM element_types ORDER BY name COLLATE NOCASE, id')
+  const insertElementType = db.prepare('INSERT INTO element_types (id, name, fields) VALUES (?, ?, ?)')
+  const setElementType = db.prepare('UPDATE element_types SET name = ?, fields = ? WHERE id = ?')
+
   function requireRecord(query, id) {
     const row = query.get(id)
     if (!row) {
@@ -247,6 +305,25 @@ export function createWorkspaceServer(filename) {
     const path = new URL(request.url, 'http://api.internal').pathname
     const workspaceRoute = /^\/api\/workspaces\/([^/]+)(\/boards)?$/.exec(path)
     const boardRoute = /^\/api\/boards\/([^/]+)(\/scene)?$/.exec(path)
+    const elementTypeRoute = /^\/api\/element-types\/([^/]+)$/.exec(path)
+    if (path === '/api/element-types' && method === 'GET') {
+      return [200, listElementTypes.all().map(type => ({ ...type, fields: JSON.parse(type.fields) }))]
+    }
+    if (path === '/api/element-types' && method === 'POST') {
+      const body = await jsonBody(request)
+      const type = { id: randomUUID(), name: nameFrom(body.name), fields: fieldsFrom(body.fields, false) }
+      insertElementType.run(type.id, type.name, JSON.stringify(type.fields))
+      return [201, type]
+    }
+    if (elementTypeRoute && method === 'PUT') {
+      const id = elementTypeRoute[1]
+      const body = await jsonBody(request)
+      const type = { id, name: nameFrom(body.name), fields: fieldsFrom(body.fields, false) }
+      if (!setElementType.run(type.name, JSON.stringify(type.fields), type.id).changes) {
+        throw new RequestError(404, 'Element type not found.')
+      }
+      return [200, type]
+    }
     if (path === '/api/workspaces' && method === 'GET') {
       const byWorkspace = Map.groupBy(listBoards.all(), board => board.workspaceId)
       return [200, listWorkspaces.all().map(({ pigments, ...workspace }) => ({

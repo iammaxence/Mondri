@@ -381,3 +381,65 @@ test('should reject a cyclic graph when board relationships are saved', async ()
     await api.close()
   }
 })
+
+test('should restore reusable types and existing element values when a type is revised and the storage restarts', async () => {
+  // Given
+  const directory = await mkdtemp(join(tmpdir(), 'mondri-types-'))
+  const database = join(directory, 'mondri.sqlite')
+  let api = await openServer(database)
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Architecture' })
+    const { body: type, status } = await api.request('/element-types', 'POST', {
+      name: 'Database',
+      fields: [{ id: 'replicas', name: 'Replicas', kind: 'number' }],
+    })
+    assert.equal(status, 201)
+    const boardPath = `/boards/${workspace.boards[0].id}`
+    const metadata = {
+      notes: 'Stores project records.',
+      type: { id: type.id, name: type.name },
+      fields: [
+        { ...type.fields[0], value: 0 },
+        { id: 'public', name: 'Public', kind: 'boolean', value: false },
+        { id: 'docs', name: 'Docs', kind: 'url', value: 'https://example.org/database' },
+        { id: 'schema', name: 'Schema', kind: 'text', value: 'main' },
+      ],
+    }
+    const scene = [{ id: 'db', kind: 'rectangle', x: 0, y: 0, width: 120, height: 80, name: 'Storage', metadata }]
+    assert.equal((await api.request(boardPath + '/scene', 'PUT', { revision: 0, scene })).status, 200)
+
+    // When
+    const revised = { name: 'Relational database', fields: [{ id: 'schema', name: 'Schema', kind: 'text' }] }
+    assert.equal((await api.request('/element-types/' + type.id, 'PUT', revised)).status, 200)
+    await api.close()
+    api = await openServer(database)
+
+    // Then
+    assert.deepEqual((await api.request('/element-types')).body, [{ id: type.id, ...revised }])
+    assert.deepEqual((await api.request(boardPath)).body.scene, scene)
+  } finally {
+    await api.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('should keep the saved scene when metadata has an invalid field value', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Metadata' })
+    const path = `/boards/${workspace.boards[0].id}`
+    const element = { id: 'db', kind: 'rectangle', x: 0, y: 0, width: 120, height: 80 }
+    assert.equal((await api.request(path + '/scene', 'PUT', { revision: 0, scene: [element] })).status, 200)
+
+    // When
+    const metadata = { notes: '', fields: [{ id: 'number', name: 'Port', kind: 'number', value: '5432' }] }
+    const attempt = await api.request(path + '/scene', 'PUT', { revision: 1, scene: [{ ...element, metadata }] })
+
+    // Then
+    assert.equal(attempt.status, 400)
+    assert.deepEqual((await api.request(path)).body.scene, [element])
+  } finally {
+    await api.close()
+  }
+})

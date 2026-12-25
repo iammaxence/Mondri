@@ -1,7 +1,9 @@
+import type { ElementMetadata } from './elementMetadata'
+
 export type ShapeKind = 'rectangle' | 'circle' | 'ellipse' | 'diamond'
 export type Point = Readonly<{ x: number; y: number }>
 export type ShapeBounds = Readonly<Point & { width: number; height: number }>
-export type BoardPlacement = Readonly<Point & { rotation?: number; groupId?: string; frameId?: string | null; name?: string }>
+export type BoardPlacement = Readonly<Point & { rotation?: number; groupId?: string; frameId?: string | null; name?: string; metadata?: ElementMetadata }>
 export type BoardShape = Readonly<ShapeBounds & BoardPlacement & { id: string; kind: ShapeKind }>
 export type PencilStyle = Readonly<{ strokeWidth: number; color: string }>
 export type BoardStroke = Readonly<BoardPlacement & PencilStyle & {
@@ -23,6 +25,7 @@ export type BoardFrame = Readonly<ShapeBounds & {
   preset: FramePreset
   background?: string | null
   name?: string
+  metadata?: ElementMetadata
   rotation?: never
   groupId?: never
   frameId?: never

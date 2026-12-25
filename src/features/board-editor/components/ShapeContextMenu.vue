@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, ChevronRight, Copy, Group, Layers, Link, Plus, Trash2, Ungroup, Unlink } from '@lucide/vue'
+import { ArrowDown, ArrowUp, ChevronRight, ClipboardList, Copy, Group, Layers, Link, Plus, Trash2, Ungroup, Unlink } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import type { RelativeStacking } from '../domain/boardStacking'
 import type { Point } from '../domain/shapes'
@@ -12,10 +12,10 @@ const props = withDefaults(defineProps<{
   canAddToGroup: boolean
   canStack: boolean
   canLinkFrame?: boolean
-  canInspectConnections?: boolean
+  canInspect?: boolean
   canUnlinkFrame?: boolean
 }>(), { canLinkFrame: false, canUnlinkFrame: false })
-const emit = defineEmits<{ connections: []; duplicate: []; remove: []; dismiss: []; cancel: []; group: []; ungroup: []; addToGroup: []; linkFrame: []; unlinkFrame: []; pickStackTarget: [direction: RelativeStacking]; stackAtEnd: [kind: 'front' | 'back'] }>()
+const emit = defineEmits<{ inspect: []; connections: []; duplicate: []; remove: []; dismiss: []; cancel: []; group: []; ungroup: []; addToGroup: []; linkFrame: []; unlinkFrame: []; pickStackTarget: [direction: RelativeStacking]; stackAtEnd: [kind: 'front' | 'back'] }>()
 const menu = useTemplateRef<HTMLDivElement>('menu')
 const position = shallowRef(props.position)
 const layerMode = ref<'hover' | 'activated'>()
@@ -252,7 +252,18 @@ onUnmounted(() => {
         </button>
       </template>
       <button
-        v-if="canInspectConnections"
+        v-if="canInspect"
+        type="button"
+        @click="emit('inspect')"
+      >
+        <ClipboardList
+          :size="18"
+          aria-hidden="true"
+        />
+        Inspect element
+      </button>
+      <button
+        v-if="canInspect"
         type="button"
         @click="emit('connections')"
       >
