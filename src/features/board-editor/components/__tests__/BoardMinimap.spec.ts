@@ -79,15 +79,13 @@ describe('BoardMinimap', () => {
     }
   })
 
-  it('should show both the origin and the viewport when an empty board opens far away', () => {
+  it('should show only the viewport outline when an empty board opens far away', () => {
     // Given
     const { surface, outline, cleanup } = mountMinimap({ x: 20_000, y: 18_000 })
 
     try {
       // Then
-      const origin = surface.querySelector<HTMLElement>('.minimap-origin')!
-      expect(Number.parseFloat(origin.style.left)).toBeGreaterThan(Number.parseFloat(outline.style.left))
-      expect(Number.parseFloat(origin.style.top)).toBeGreaterThan(Number.parseFloat(outline.style.top))
+      expect(Array.from(surface.children)).toEqual([outline])
       expect(Number.parseFloat(outline.style.width)).toBeGreaterThan(0)
     } finally {
       cleanup()

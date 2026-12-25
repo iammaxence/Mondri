@@ -23,7 +23,6 @@ const gesture = shallowRef<Gesture>()
 const bounds = computed(() => sceneBounds(props.scene))
 const viewport = computed(() => ({ x: -props.offset.x, y: -props.offset.y, ...props.viewportSize }))
 const projection = computed(() => gesture.value?.projection ?? fitMinimap(bounds.value, viewport.value))
-const origin = computed(() => positionStyle(toMinimap({ x: 0, y: 0 }, projection.value)))
 const box = computed(() => boundsStyle(viewport.value))
 const previews = computed(() => props.scene.map(shape => {
   const diamond = shape.kind === 'diamond'
@@ -206,11 +205,6 @@ function navigateByKey(event: KeyboardEvent) {
           aria-hidden="true"
         />
         <div
-          class="minimap-origin"
-          :style="origin"
-          aria-hidden="true"
-        />
-        <div
           class="minimap-viewport"
           :style="box"
           aria-hidden="true"
@@ -287,7 +281,6 @@ function navigateByKey(event: KeyboardEvent) {
 }
 
 .minimap-shape,
-.minimap-origin,
 .minimap-viewport {
   position: absolute;
 }
@@ -306,15 +299,6 @@ function navigateByKey(event: KeyboardEvent) {
     clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
     transform-origin: top left;
   }
-}
-
-.minimap-origin {
-  inline-size: 4px;
-  block-size: 4px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: var(--color-text-primary);
-  pointer-events: none;
 }
 
 .minimap-viewport {
