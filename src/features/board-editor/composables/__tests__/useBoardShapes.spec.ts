@@ -1,6 +1,7 @@
 import Konva from 'konva'
 import { ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useBoardConnections } from '../useBoardConnections'
 import { useBoardShapes } from '../useBoardShapes'
 import type { BoardScene, BoardShape, BoardText } from '../../../../shared/boardScene'
 import { stubPointerCapture } from '../../../../../tests/fixtures/boardCanvas'
@@ -10,17 +11,42 @@ const rectangle: BoardShape = { id: 'rect', kind: 'rectangle', x: 15, y: 20, wid
 
 afterEach(() => vi.restoreAllMocks())
 
-function setupShapes(scene: BoardScene = []) {
+function setupShapes(scene: BoardScene = [], clickElement: (id: string) => void = vi.fn()) {
   stubKonvaDrawing()
   const stage = new Konva.Stage({ container: document.createElement('div'), width: 500, height: 400 })
   const editingBlocked = ref(false)
   const onEdit = vi.fn()
   const shapes = useBoardShapes(scene, editingBlocked, onEdit)
-  const layer = shapes.attachShapes(stage)
+  const layer = shapes.attachShapes(stage, undefined, { editText: vi.fn(), clickElement })
   return { stage, layer, shapes, onEdit, editingBlocked }
 }
 
 describe('Board shape state', () => {
+  it('should switch the open inspector when another shape is clicked', () => {
+    // Given
+    const other: BoardShape = { ...rectangle, id: 'other', x: 200, background: '#2a3050' }
+    const scene = ref([rectangle, other])
+    const inspector = useBoardConnections({
+      active: ref(false), scene, connectElements: vi.fn(), reverseConnection: vi.fn(), highlightSource: vi.fn(),
+    })
+    inspector.openInspector(rectangle.id)
+    const { stage, layer } = setupShapes(scene.value, inspector.inspectIfOpen)
+    const content = stage.getContent()
+    const target = layer.findOne<Konva.Rect>('#other')!
+    vi.spyOn(stage, 'getIntersection').mockReturnValue(target)
+
+    try {
+      // When
+      content.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 225, clientY: 40 }))
+      content.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 225, clientY: 40 }))
+
+      // Then
+      expect(inspector.connectionElement.value).toEqual(other)
+    } finally {
+      stage.destroy()
+    }
+  })
+
   it('should commit a new shape in board coordinates when placement is completed on a translated layer', () => {
     // Given
     const { stage, layer, shapes, onEdit } = setupShapes()
@@ -35,8 +61,48 @@ describe('Board shape state', () => {
       // Then
       expect(onEdit).toHaveBeenCalledExactlyOnceWith([{
         id: expect.any(String), kind: 'rectangle', name: 'Rectangle 1', x: 28, y: 52, width: 144, height: 96,
+        background: '#ffffff', cornerRadius: 0,
       }], [], [])
       expect(shapes.isPlacingShape.value).toBe(false)
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should update the canvas and saved scene when editing a shape’s appearance', () => {
+    // Given
+    const saved = { ...rectangle, borderWidth: 4 }
+    const { stage, layer, shapes, onEdit } = setupShapes([saved])
+    const style = { background: null, cornerRadius: 8 }
+    const node = layer.findOne<Konva.Rect>('#rect')!
+
+    try {
+      // When
+      shapes.setShapeStyle(rectangle.id, style)
+
+      // Then
+      expect(node.fill()).toBeUndefined()
+      expect(node.strokeWidth()).toBe(4)
+      expect(node.cornerRadius()).toBe(8)
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith([{ ...saved, name: 'Rectangle 1', ...style }], [], [])
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should restore a shape’s previous appearance when undoing an appearance edit', () => {
+    // Given
+    const { stage, layer, shapes } = setupShapes([rectangle])
+    shapes.setShapeStyle(rectangle.id, { background: null, cornerRadius: 8 })
+
+    try {
+      // When
+      shapes.restoreHistory('undo')
+
+      // Then
+      const node = layer.findOne<Konva.Rect>('#rect')!
+      expect(node.fill()).toBe('#e0eadb')
+      expect(node.cornerRadius()).toBe(0)
     } finally {
       stage.destroy()
     }

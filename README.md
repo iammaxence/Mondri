@@ -34,7 +34,12 @@ Requires Docker with the Compose v2 plugin.
    sudo update-ca-certificates
    ```
 
-Open [https://mondri.dev.local](https://mondri.dev.local). Edits under `src/` update the page automatically. Rerun the Compose command after changing dependencies, Vite configuration, or the API. Workspaces and drawings are saved in `data/mondri.sqlite`.
+Open [https://mondri.dev.local](https://mondri.dev.local). The development containers use active polling to pick up edits on Windows-mounted drives through WSL.
+
+- **Frontend**. Vite polls its watched files every 300 ms and applies edits under `src/` to the open page. Polling many files can use more CPU on a Windows-mounted drive.
+- **API**. [The API watcher](docker/watch-api.mjs) checks only `server/workspaces.js` every 300 ms and restarts the Node process when it changes. Checking one file about three times per second is expected to have negligible CPU cost.
+
+Rerun the Compose command after changing dependencies or Vite configuration. Workspaces and drawings are saved in `data/mondri.sqlite`.
 
 ## Development checks
 

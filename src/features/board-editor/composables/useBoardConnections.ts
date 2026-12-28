@@ -40,6 +40,12 @@ export function useBoardConnections({ active, scene, connectElements, reverseCon
     inspectorId.value = id
   }
 
+  function inspectIfOpen(id: string) {
+    if (inspectorId.value && inspectorId.value !== id && byId.value.has(id)) {
+      openInspector(id)
+    }
+  }
+
   function startConnecting() {
     closeInspector()
     active.value = true
@@ -76,7 +82,7 @@ export function useBoardConnections({ active, scene, connectElements, reverseCon
   }
 
   return {
-    connectionElement, sourceElement, connectionMessage, openInspector, closeInspector,
+    connectionElement, sourceElement, connectionMessage, openInspector, closeInspector, inspectIfOpen,
     startConnecting, leaveConnect, pickConnectionEndpoint, connectFromPanel, reverseFromPanel,
   }
 }

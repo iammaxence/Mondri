@@ -157,16 +157,25 @@ function sceneFrom(value) {
       return { id, kind, x, y, ...placement, strokeWidth, color, points: points.map(({ x, y }) => ({ x, y })) }
     }
 
+    const { id, kind, x, y, width, height, background, borderWidth, cornerRadius } = shape
     if (
-      !['rectangle', 'circle', 'ellipse', 'diamond'].includes(shape.kind) ||
-      ![shape.x, shape.y, shape.width, shape.height].every(finite) ||
-      shape.width <= 0 || shape.height <= 0 ||
-      (shape.kind === 'circle' && shape.width !== shape.height)
+      !['rectangle', 'circle', 'ellipse', 'diamond'].includes(kind) ||
+      ![x, y, width, height].every(finite) ||
+      width <= 0 || height <= 0 ||
+      (kind === 'circle' && width !== height) ||
+      (background !== undefined && background !== null &&
+        (typeof background !== 'string' || !/^#[0-9a-f]{6}$/i.test(background))) ||
+      (borderWidth !== undefined && (!finite(borderWidth) || borderWidth <= 0)) ||
+      (cornerRadius !== undefined && (!finite(cornerRadius) || cornerRadius < 0))
     ) {
       throw new RequestError(400, 'Invalid shape in board scene.')
     }
-    const { id, kind, x, y, width, height } = shape
-    return { id, kind, x, y, width, height, ...placement }
+    return {
+      id, kind, x, y, width, height, ...placement,
+      ...(background === undefined ? {} : { background }),
+      ...(borderWidth === undefined ? {} : { borderWidth }),
+      ...(cornerRadius === undefined ? {} : { cornerRadius }),
+    }
   })
 }
 

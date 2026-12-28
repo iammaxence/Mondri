@@ -59,6 +59,7 @@ const emit = defineEmits<{
 }>()
 const editor = useTemplateRef<HTMLDivElement>('editor')
 const toolbar = useTemplateRef<InstanceType<typeof BoardToolbar>>('toolbar')
+const inspector = useTemplateRef<InstanceType<typeof BoardElementInspector>>('inspector')
 const host = useTemplateRef<HTMLDivElement>('host')
 const stackPicker = useTemplateRef<InstanceType<typeof StackingTargetPicker>>('stackPicker')
 const pendingStacking = shallowRef<{ direction: RelativeStacking; offset: Point }>()
@@ -82,6 +83,7 @@ const {
   looseSelection,
   renameElement,
   saveElementDetails,
+  setShapeStyle,
   renameGroup,
   addSelectionToGroup,
   canAddToGroup,
@@ -130,7 +132,7 @@ const {
   textDraft, textValue, textOverflow, toolbarTextStyle, openText, startText, finishText,
 } = useBoardText({ active: isText, style: textStyle, selectedText, saveText, setTextVisible })
 const {
-  connectionElement, sourceElement, connectionMessage, openInspector, closeInspector, startConnecting,
+  connectionElement, sourceElement, connectionMessage, openInspector, closeInspector, inspectIfOpen, startConnecting,
   leaveConnect, pickConnectionEndpoint, connectFromPanel, reverseFromPanel,
 } = useBoardConnections({
   active: isConnecting,
@@ -198,6 +200,7 @@ function openElementInspector(tab: 'details' | 'connections') {
   if (id) {
     inspectorTab.value = tab
     openInspector(id)
+    void nextTick(() => inspector.value?.focus())
   }
 }
 
@@ -582,7 +585,10 @@ onMounted(() => {
   viewportSize.value = { width: container.clientWidth, height: container.clientHeight }
   const canvas = new Konva.Stage({ container, ...viewportSize.value })
   const selectionColor = getComputedStyle(container).getPropertyValue('--color-selection-outline').trim()
-  const content = attachShapes(canvas, selectionColor || undefined, openTextEditor)
+  const content = attachShapes(canvas, selectionColor || undefined, {
+    editText: openTextEditor,
+    clickElement: inspectIfOpen,
+  })
   attachViewport(content)
   pencil.attachPencil(content)
   stage = canvas
@@ -733,19 +739,22 @@ onUnmounted(() => {
     />
     <BoardElementInspector
       v-if="connectionElement"
-      :key="connectionElement.id"
+      ref="inspector"
       v-model:tab="inspectorTab"
       :element="connectionElement"
       @close="closeElementInspector"
+      @shape-style="setShapeStyle(connectionElement.id, $event)"
     >
       <template #details>
         <BoardElementMetadata
+          :key="connectionElement.id"
           :element="connectionElement"
           @save="saveInspectedDetails"
         />
       </template>
       <template #connections>
         <BoardConnectionsPanel
+          :key="connectionElement.id"
           :element="connectionElement"
           :scene="scene"
           :relationships="relationships"

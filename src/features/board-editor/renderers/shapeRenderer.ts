@@ -1,7 +1,7 @@
 import Konva from 'konva'
 import { minimumTextWidth, textFontFamily, textLineHeight } from '../domain/boardText'
-import type { BoardFrame, BoardStroke, BoardText } from '../../../shared/boardScene'
-import { diamondVertices } from '../domain/shapes'
+import type { BoardFrame, BoardStroke, BoardText, ShapeStyle } from '../../../shared/boardScene'
+import { diamondVertices, readShapeStyle } from '../domain/shapes'
 import { defaultFrameBackground } from '../domain/boardFrames'
 import type { BoardShape, ShapeBounds, ShapeKind } from '../domain/shapes'
 
@@ -16,18 +16,22 @@ export function createShapeNode(shape: BoardShape): Konva.Shape {
   const style = {
     id: shape.id,
     rotation: shape.rotation ?? 0,
-    fill: '#e0eadb',
     stroke: '#405b47',
-    strokeWidth: 2,
+    strokeWidth: shape.borderWidth ?? 2,
     strokeScaleEnabled: false,
   }
   const Node = shapeNodes[shape.kind]
   const node = new Node(style)
+  applyShapeStyle(node, readShapeStyle(shape))
   if (shape.kind === 'diamond') {
     node.sceneFunc(drawDiamond)
   }
   applyShapeBounds(node, shape)
   return node
+}
+
+export function applyShapeStyle(node: Konva.Shape, style: ShapeStyle) {
+  node.setAttrs({ fill: style.background ?? undefined, cornerRadius: style.cornerRadius })
 }
 
 export function createFrameNode(frame: BoardFrame, color: string) {
@@ -60,12 +64,28 @@ export function createFrameNode(frame: BoardFrame, color: string) {
 }
 
 function drawDiamond(context: Konva.Context, node: Konva.Shape) {
-  const [top, right, bottom, left] = diamondVertices(node.width(), node.height())
+  const width = node.width()
+  const height = node.height()
+  const [top, right, bottom, left] = diamondVertices(width, height)
+  const diagonal = Math.hypot(width, height)
+  const cornerRadius: number = node.getAttr('cornerRadius')
+  const radius = Math.min(cornerRadius, (width / diagonal) * height / 2)
+
   context.beginPath()
-  context.moveTo(top.x, top.y)
-  context.lineTo(right.x, right.y)
-  context.lineTo(bottom.x, bottom.y)
-  context.lineTo(left.x, left.y)
+  if (radius > 0) {
+    // Start at the tangent on the edge from the left corner to the top corner.
+    const tangent = 2 * (radius / height) * (width / diagonal)
+    context.moveTo(left.x + (top.x - left.x) * tangent, left.y + (top.y - left.y) * tangent)
+    context.arcTo(top.x, top.y, right.x, right.y, radius)
+    context.arcTo(right.x, right.y, bottom.x, bottom.y, radius)
+    context.arcTo(bottom.x, bottom.y, left.x, left.y, radius)
+    context.arcTo(left.x, left.y, top.x, top.y, radius)
+  } else {
+    context.moveTo(top.x, top.y)
+    context.lineTo(right.x, right.y)
+    context.lineTo(bottom.x, bottom.y)
+    context.lineTo(left.x, left.y)
+  }
   context.closePath()
   context.fillStrokeShape(node)
 }

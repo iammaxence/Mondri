@@ -1,20 +1,37 @@
 <script setup lang="ts">
 import { Link2, SlidersHorizontal, X } from '@lucide/vue'
-import { onMounted, ref, useTemplateRef, watch } from 'vue'
-import type { BoardElement } from '../../../shared/boardScene'
+import { computed, ref, useTemplateRef, watch } from 'vue'
+import type { BoardElement, ShapeStyle } from '../../../shared/boardScene'
+import { defaultShapeStyle, isBoardShape, readShapeStyle, shapeRadiusPresets } from '../domain/shapes'
 
-defineProps<{ element: BoardElement }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ element: BoardElement }>()
+const emit = defineEmits<{ close: []; shapeStyle: [style: ShapeStyle] }>()
 const tab = defineModel<'details' | 'connections'>('tab', { required: true })
 const detailsOpened = ref(tab.value === 'details')
 const panel = useTemplateRef<HTMLElement>('panel')
+const shapeStyle = computed(() => isBoardShape(props.element) ? readShapeStyle(props.element) : undefined)
+
+function changeShapeStyle(patch: Partial<ShapeStyle>) {
+  if (shapeStyle.value) {
+    emit('shapeStyle', { ...shapeStyle.value, ...patch })
+  }
+}
+
+function changeCornerRadius(input: HTMLInputElement) {
+  const cornerRadius = input.valueAsNumber
+  if (Number.isFinite(cornerRadius) && cornerRadius >= 0) {
+    changeShapeStyle({ cornerRadius })
+  } else if (shapeStyle.value) {
+    input.value = String(shapeStyle.value.cornerRadius)
+  }
+}
 
 watch(tab, value => {
   if (value === 'details') {
     detailsOpened.value = true
   }
 })
-onMounted(() => panel.value?.focus({ preventScroll: true }))
+defineExpose({ focus: () => panel.value?.focus({ preventScroll: true }) })
 </script>
 
 <template>
@@ -71,6 +88,64 @@ onMounted(() => panel.value?.focus({ preventScroll: true }))
       v-show="tab === 'details'"
       class="inspector-body"
     >
+      <section
+        v-if="shapeStyle"
+        class="shape-appearance"
+        aria-label="Shape appearance"
+      >
+        <h3>Appearance</h3>
+        <label>
+          Background
+          <input
+            type="color"
+            :value="shapeStyle.background ?? defaultShapeStyle.background"
+            @change="changeShapeStyle({ background: ($event.target as HTMLInputElement).value })"
+          >
+        </label>
+        <div class="appearance-options">
+          <button
+            type="button"
+            :aria-pressed="shapeStyle.background === defaultShapeStyle.background"
+            @click="changeShapeStyle({ background: defaultShapeStyle.background })"
+          >
+            White
+          </button>
+          <button
+            type="button"
+            :aria-pressed="shapeStyle.background === null"
+            @click="changeShapeStyle({ background: null })"
+          >
+            Transparent
+          </button>
+        </div>
+        <template v-if="element.kind === 'rectangle' || element.kind === 'diamond'">
+          <label>
+            Border radius (px)
+            <input
+              type="number"
+              min="0"
+              step="any"
+              :value="shapeStyle.cornerRadius"
+              @change="changeCornerRadius($event.target as HTMLInputElement)"
+            >
+          </label>
+          <div
+            class="appearance-options"
+            role="group"
+            aria-label="Border radius presets"
+          >
+            <button
+              v-for="radius in shapeRadiusPresets"
+              :key="radius"
+              type="button"
+              :aria-pressed="shapeStyle.cornerRadius === radius"
+              @click="changeShapeStyle({ cornerRadius: radius })"
+            >
+              {{ radius }} px
+            </button>
+          </div>
+        </template>
+      </section>
       <slot name="details" />
     </div>
     <div
@@ -260,5 +335,49 @@ onMounted(() => panel.value?.focus({ preventScroll: true }))
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--space-4) var(--inspector-gutter) 0;
+}
+
+.shape-appearance {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-end: var(--space-4);
+  padding-block-end: var(--space-4);
+  border-block-end: var(--border-width) solid var(--color-border);
+
+  h3 {
+    margin: 0;
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  input[type='color'] {
+    inline-size: var(--size-touch);
+    block-size: var(--size-control);
+    padding: var(--space-2);
+    cursor: pointer;
+  }
+
+  input[type='number'] {
+    inline-size: var(--space-11);
+  }
+}
+
+.appearance-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+
+  button[aria-pressed='true'] {
+    border-color: var(--color-focus);
+    background: var(--color-selection);
+    color: var(--color-selection-ink);
+  }
 }
 </style>

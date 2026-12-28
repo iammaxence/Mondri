@@ -3,7 +3,7 @@ import { updateElementDetails } from '../domain/boardMetadata'
 import Konva from 'konva'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
-import { applyShapeBounds, applyStroke, applyTextNode, bakeGroupedText, createFrameNode, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from '../renderers/shapeRenderer'
+import { applyShapeBounds, applyShapeStyle, applyStroke, applyTextNode, bakeGroupedText, createFrameNode, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from '../renderers/shapeRenderer'
 import { boundsBetween, expandSelection, intersectsBounds, selectionGrouping, setSelectionGroup, translateSelection } from '../domain/boardSelection'
 import { reorderStack } from '../domain/boardStacking'
 import type { StackingMove } from '../domain/boardStacking'
@@ -11,9 +11,9 @@ import { boardName, nameElements, resolveGroups } from '../domain/boardNames'
 import { minimumTextWidth } from '../domain/boardText'
 import { emptyBoardHistory, recordBoardEdit, stepBoardHistory } from '../domain/boardHistory'
 import type { BoardHistory } from '../domain/boardHistory'
-import { createShape, minimumShapeSize } from '../domain/shapes'
+import { createShape, isBoardShape, minimumShapeSize, readShapeStyle } from '../domain/shapes'
 import type { Point, ShapeBounds, ShapeKind } from '../domain/shapes'
-import type { BoardElement, BoardGroup, BoardRelationship, BoardScene, BoardStroke, BoardText, FramePreset } from '../../../shared/boardScene'
+import type { BoardElement, BoardGroup, BoardRelationship, BoardScene, BoardStroke, BoardText, FramePreset, ShapeStyle } from '../../../shared/boardScene'
 import { assignFrames, frameDragLimits, frameEditFits, setFrameLinks } from '../domain/boardFrames'
 import { attachConnectors } from '../renderers/connectorRenderer'
 import { relationshipError } from '../domain/boardRelationships'
@@ -240,6 +240,24 @@ export function useBoardShapes(
     if (next.some(element => element.id === id && element.kind === 'frame')) {
       nodes.get(id)?.setAttr('frameName', name.trim())
     }
+  }
+
+  function setShapeStyle(id: string, style: ShapeStyle) {
+    const shape = shapes.value.find(element => element.id === id)
+    if (!shape || !isBoardShape(shape)) {
+      return
+    }
+
+    const current = readShapeStyle(shape)
+    if (current.background === style.background && current.cornerRadius === style.cornerRadius) {
+      return
+    }
+
+    const node = nodes.get(id)
+    if (node) {
+      applyShapeStyle(node, style)
+    }
+    commit(shapes.value.map(element => element === shape ? { ...shape, ...style } : element))
   }
 
   function renameGroup(id: string, value: string) {
@@ -511,7 +529,10 @@ export function useBoardShapes(
     return true
   }
 
-  function attachShapes(canvas: Konva.Stage, selectionColor?: string, editText?: (text: BoardText) => void) {
+  function attachShapes(canvas: Konva.Stage, selectionColor?: string, actions?: {
+    editText: (text: BoardText) => void
+    clickElement: (id: string) => void
+  }) {
     const layer = new Konva.Layer()
     canvas.add(layer)
     contentLayer = layer
@@ -768,6 +789,9 @@ export function useBoardShapes(
       }
 
       const id = event.target.id()
+      if (nodes.has(id)) {
+        actions?.clickElement(id)
+      }
       if (selectedIds.value.size > 1 && selectedIds.value.has(id)) {
         select([id])
       }
@@ -780,7 +804,7 @@ export function useBoardShapes(
 
       const element = shapes.value.find(item => item.id === event.target.id())
       if (element?.kind === 'text') {
-        editText?.(element)
+        actions?.editText(element)
       }
     })
 
@@ -941,6 +965,7 @@ export function useBoardShapes(
     looseSelection,
     renameElement,
     saveElementDetails,
+    setShapeStyle,
     renameGroup,
     addSelectionToGroup,
     canAddToGroup,

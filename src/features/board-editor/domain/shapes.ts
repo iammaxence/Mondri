@@ -1,4 +1,4 @@
-import type { BoardShape, Point, ShapeKind } from '../../../shared/boardScene'
+import type { BoardElement, BoardShape, Point, ShapeKind, ShapeStyle } from '../../../shared/boardScene'
 export type { BoardShape, Point, ShapeBounds, ShapeKind } from '../../../shared/boardScene'
 
 export const shapeDefinitions = {
@@ -10,6 +10,19 @@ export const shapeDefinitions = {
 
 export const shapeKinds = Object.keys(shapeDefinitions) as readonly ShapeKind[]
 export const minimumShapeSize = 12
+export const defaultShapeStyle: ShapeStyle = { background: '#ffffff', cornerRadius: 0 }
+export const shapeRadiusPresets = [0, 8, 16] as const
+
+export function isBoardShape(element: BoardElement): element is BoardShape {
+  return element.kind !== 'frame' && element.kind !== 'text' && element.kind !== 'stroke'
+}
+
+export function readShapeStyle(shape: BoardShape): ShapeStyle {
+  return {
+    background: shape.background === undefined ? '#e0eadb' : shape.background,
+    cornerRadius: shape.cornerRadius ?? defaultShapeStyle.cornerRadius,
+  }
+}
 
 export function shapeKindForShortcut(key: string): ShapeKind | undefined {
   const shortcut = key.toUpperCase()
@@ -26,6 +39,7 @@ export function createShape(kind: ShapeKind, id: string, center: Point): BoardSh
     y: center.y - height / 2,
     width,
     height,
+    ...defaultShapeStyle,
   }
 }
 

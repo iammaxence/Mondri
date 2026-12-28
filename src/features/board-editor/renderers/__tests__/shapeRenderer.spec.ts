@@ -13,6 +13,46 @@ const stroke: BoardStroke = {
 }
 
 describe('Shape rendering', () => {
+  it.each([
+    { background: '#ffffff', borderWidth: 2, expectedFill: '#ffffff' },
+    { background: '#2a3050', borderWidth: 5.5, cornerRadius: 16, expectedFill: '#2a3050' },
+    { background: null, borderWidth: 4, expectedFill: undefined },
+    { background: undefined, borderWidth: undefined, expectedFill: '#e0eadb' },
+  ])('should render the saved appearance when background is $background', ({ background, borderWidth, cornerRadius, expectedFill }) => {
+    // Given
+    const shape: BoardShape = {
+      id: 'rect', kind: 'rectangle', x: 0, y: 0, width: 100, height: 65, background, borderWidth, cornerRadius,
+    }
+
+    // When
+    const node = createShapeNode(shape) as Konva.Rect
+
+    // Then
+    expect(node.fill()).toBe(expectedFill)
+    expect(node.strokeWidth()).toBe(borderWidth ?? 2)
+    expect(node.cornerRadius()).toBe(cornerRadius ?? 0)
+  })
+
+  it('should round all four diamond corners when a radius is saved', () => {
+    // Given
+    const node = createShapeNode({ id: 'diamond', kind: 'diamond', x: 0, y: 0, width: 100, height: 60, cornerRadius: 8 })
+    const context = {
+      beginPath: vi.fn(), moveTo: vi.fn(), arcTo: vi.fn(), closePath: vi.fn(), fillStrokeShape: vi.fn(),
+    }
+
+    // When
+    node.sceneFunc()(context as unknown as Konva.Context, node)
+
+    // Then
+    expect(context.arcTo.mock.calls).toEqual([
+      [50, 0, 100, 30, 8],
+      [100, 30, 50, 60, 8],
+      [50, 60, 0, 30, 8],
+      [0, 30, 50, 0, 8],
+    ])
+    expect(context.closePath).toHaveBeenCalledOnce()
+  })
+
   it('should restore rectangle geometry and angle when rendering saved bounds', () => {
     // Given
     const shape: BoardShape = { id: 'rect', kind: 'rectangle', x: 12, y: -8, width: 100, height: 65, rotation: 45 }
