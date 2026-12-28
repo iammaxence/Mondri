@@ -584,8 +584,11 @@ onMounted(() => {
 
   viewportSize.value = { width: container.clientWidth, height: container.clientHeight }
   const canvas = new Konva.Stage({ container, ...viewportSize.value })
-  const selectionColor = getComputedStyle(container).getPropertyValue('--color-selection-outline').trim()
-  const content = attachShapes(canvas, selectionColor || undefined, {
+  const styles = getComputedStyle(container)
+  const content = attachShapes(canvas, {
+    selectionColor: styles.getPropertyValue('--color-selection-outline').trim() || undefined,
+    labelColor: styles.getPropertyValue('--color-text-secondary').trim() || undefined,
+    labelOutline: styles.getPropertyValue('--color-canvas').trim() || undefined,
     editText: openTextEditor,
     clickElement: inspectIfOpen,
   })

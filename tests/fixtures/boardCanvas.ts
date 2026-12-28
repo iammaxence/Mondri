@@ -43,9 +43,11 @@ class Layer {
   on() {}
   add() {}
   draw() {}
+  batchDraw() {}
 }
 
 class Line {
+  moveToTop() {}
   zIndex() {}
   position() { return { x: 0, y: 0 } }
   points() {}
@@ -79,7 +81,7 @@ class Text extends Line {
   visible() {}
 }
 
-export const konvaMock = { default: { Stage, Layer, Line, Text, Circle: Line } }
+export const konvaMock = { default: { Stage, Layer, Line, Text, Circle: Line, Shape: Line } }
 
 export function stubCanvasResizeObserver() {
   const observers = new Map<Element, { resize: () => void; disconnect: () => void }>()

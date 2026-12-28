@@ -17,7 +17,7 @@ function setupShapes(scene: BoardScene = [], clickElement: (id: string) => void 
   const editingBlocked = ref(false)
   const onEdit = vi.fn()
   const shapes = useBoardShapes(scene, editingBlocked, onEdit)
-  const layer = shapes.attachShapes(stage, undefined, { editText: vi.fn(), clickElement })
+  const layer = shapes.attachShapes(stage, { clickElement })
   return { stage, layer, shapes, onEdit, editingBlocked }
 }
 

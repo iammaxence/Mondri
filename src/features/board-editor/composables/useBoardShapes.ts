@@ -16,6 +16,7 @@ import type { Point, ShapeBounds, ShapeKind } from '../domain/shapes'
 import type { BoardElement, BoardGroup, BoardRelationship, BoardScene, BoardStroke, BoardText, FramePreset, ShapeStyle } from '../../../shared/boardScene'
 import { assignFrames, frameDragLimits, frameEditFits, setFrameLinks } from '../domain/boardFrames'
 import { attachConnectors } from '../renderers/connectorRenderer'
+import { createElementLabels } from '../renderers/elementLabels'
 import { relationshipError } from '../domain/boardRelationships'
 import { useBoardFrames } from './useBoardFrames'
 import { duplicateElements, elementsToDuplicate } from '../domain/boardDuplication'
@@ -50,6 +51,7 @@ export function useBoardShapes(
   let selectIds: ((ids: Iterable<string>) => void) | undefined
   let transformer: Konva.Transformer | undefined
   let contentLayer: Konva.Layer | undefined
+  let labels: Konva.Shape | undefined
   let connectors: ReturnType<typeof attachConnectors> | undefined
   let preview: Konva.Rect | undefined
   let drag: {
@@ -138,6 +140,7 @@ export function useBoardShapes(
     groups.value = resolveGroups(shapes.value, records)
     relationships.value = links
     refreshConnections()
+    contentLayer?.batchDraw()
     historyOptions?.onChange(history)
     onEdit(shapes.value, groups.value, relationships.value)
   }
@@ -152,6 +155,7 @@ export function useBoardShapes(
     const ordered = [...scene.filter(element => element.kind === 'frame'), ...scene.filter(element => element.kind !== 'frame')]
     ordered.forEach((element, index) => nodes.get(element.id)?.zIndex(index))
     refreshConnections()
+    labels?.moveToTop()
     transformer?.moveToTop()
     preview?.moveToTop()
   }
@@ -225,9 +229,6 @@ export function useBoardShapes(
     }
 
     commit(shapes.value.map(element => element.id === id ? { ...element, name } : element))
-    if (shapes.value.some(element => element.id === id && element.kind === 'frame')) {
-      nodes.get(id)?.setAttr('frameName', name)
-    }
   }
 
   function saveElementDetails(id: string, name: string, metadata: ElementMetadata) {
@@ -237,9 +238,6 @@ export function useBoardShapes(
     }
 
     commit(next)
-    if (next.some(element => element.id === id && element.kind === 'frame')) {
-      nodes.get(id)?.setAttr('frameName', name.trim())
-    }
   }
 
   function setShapeStyle(id: string, style: ShapeStyle) {
@@ -529,14 +527,23 @@ export function useBoardShapes(
     return true
   }
 
-  function attachShapes(canvas: Konva.Stage, selectionColor?: string, actions?: {
-    editText: (text: BoardText) => void
-    clickElement: (id: string) => void
-  }) {
+  function attachShapes(canvas: Konva.Stage, {
+    selectionColor = '#244bff', labelColor = '#52525b', labelOutline = '#ffffff', editText, clickElement,
+  }: {
+    selectionColor?: string
+    labelColor?: string
+    labelOutline?: string
+    editText?: (text: BoardText) => void
+    clickElement?: (id: string) => void
+  } = {}) {
     const layer = new Konva.Layer()
     canvas.add(layer)
     contentLayer = layer
-    connectors = attachConnectors(layer, nodes, selectionColor || '#244bff')
+    connectors = attachConnectors(layer, nodes, selectionColor)
+    labels = createElementLabels(layer, nodes, () => shapes.value, {
+      text: labelColor, frame: selectionColor, outline: labelOutline,
+    })
+    layer.add(labels)
     layer.on('scaleXChange', refreshConnections)
 
     function resizeHandles() {
@@ -688,7 +695,7 @@ export function useBoardShapes(
     function addShapeNode(shape: BoardElement) {
       const node = shape.kind === 'stroke' ? createStrokeNode(shape)
         : shape.kind === 'text' ? createTextNode(shape)
-        : shape.kind === 'frame' ? createFrameNode(shape, selectionColor || '#244bff') : createShapeNode(shape)
+        : shape.kind === 'frame' ? createFrameNode(shape, selectionColor) : createShapeNode(shape)
       if (node instanceof Konva.Text) {
         node.on('transform', () => {
           if ((transformer?.nodes().length ?? 0) <= 1) {
@@ -774,6 +781,7 @@ export function useBoardShapes(
       nodes.set(shape.id, node)
       node.draggable(canDragShapes.value)
       layer.add(node)
+      labels?.moveToTop()
       return node
     }
 
@@ -790,7 +798,7 @@ export function useBoardShapes(
 
       const id = event.target.id()
       if (nodes.has(id)) {
-        actions?.clickElement(id)
+        clickElement?.(id)
       }
       if (selectedIds.value.size > 1 && selectedIds.value.has(id)) {
         select([id])
@@ -804,7 +812,7 @@ export function useBoardShapes(
 
       const element = shapes.value.find(item => item.id === event.target.id())
       if (element?.kind === 'text') {
-        actions?.editText(element)
+        editText?.(element)
       }
     })
 
