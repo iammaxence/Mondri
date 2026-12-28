@@ -13,6 +13,23 @@ function mountMenu(props: Partial<InstanceType<typeof ShapeContextMenu>['$props'
 }
 
 describe('Shape context menu', () => {
+  it('should request fusion when Fuse group is clicked', () => {
+    // Given
+    const onFuse = vi.fn()
+    const { host, app } = mountMenu({ canFuse: true, onFuse })
+    const button = [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Fuse group')!
+
+    try {
+      // When
+      button.click()
+
+      // Then
+      expect(onFuse).toHaveBeenCalledOnce()
+    } finally {
+      app.unmount()
+    }
+  })
+
   it('should request a copy when Duplicate is clicked', () => {
     // Given
     const onDuplicate = vi.fn()

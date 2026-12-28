@@ -16,6 +16,7 @@ const emit = defineEmits<{
   reveal: [ids: readonly string[], member?: string]
   rename: [kind: 'group' | 'element', id: string, value: string]
   add: [id: string]
+  fuse: [id: string]
   remove: [id: string]
 }>()
 const panel = useTemplateRef<HTMLElement>('panel')
@@ -164,6 +165,15 @@ function revealMembers(members: BoardScene, id?: string) {
         @click="emit('add', section.group.id)"
       >
         Add selected here
+      </button>
+      <button
+        v-if="section.group && section.members.length > 1 && expanded.has(section.group.id)"
+        type="button"
+        class="add-action"
+        :aria-label="'Fuse group ' + section.group.name"
+        @click="emit('fuse', section.group.id)"
+      >
+        Fuse group
       </button>
       <ul
         v-if="section.members.length && (!section.group || expanded.has(section.group.id))"

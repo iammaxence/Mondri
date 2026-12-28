@@ -35,7 +35,17 @@ export type BoardFrame = Readonly<ShapeBounds & {
   groupId?: never
   frameId?: never
 }>
-export type BoardElement = BoardShape | BoardStroke | BoardText | BoardFrame
+export type BoardDrawing = BoardShape | BoardStroke | BoardText
+export type BoardTransform = readonly [number, number, number, number, number, number]
+export type BoardFusedPart = Readonly<{ drawing: BoardDrawing; transform: BoardTransform }>
+export type BoardFused = Readonly<ShapeBounds & BoardPlacement & {
+  id: string
+  kind: 'fused'
+  contentWidth: number
+  contentHeight: number
+  parts: readonly BoardFusedPart[]
+}>
+export type BoardElement = BoardDrawing | BoardFrame | BoardFused
 export type BoardScene = readonly BoardElement[]
 
 export type BoardGroup = Readonly<{ id: string; name: string }>

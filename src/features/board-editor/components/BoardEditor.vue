@@ -64,6 +64,7 @@ const host = useTemplateRef<HTMLDivElement>('host')
 const stackPicker = useTemplateRef<InstanceType<typeof StackingTargetPicker>>('stackPicker')
 const pendingStacking = shallowRef<{ direction: RelativeStacking; offset: Point }>()
 const viewportSize = shallowRef({ width: 0, height: 0 })
+const fusionMessage = ref('')
 const {
   offset, setOffset, zoom, setZoom, isPanning, isDragging, attachViewport, leavePan, startDrag, moveDrag, stopDrag, scroll,
 } = useBoardViewport(props.initialOffset, (offset) => {
@@ -115,6 +116,8 @@ const {
   selectionSize,
   grouping,
   groupSelection,
+  selectedGroupId,
+  fuseGroupById,
   addToGroup,
   ungroupSelection,
   openSelectionMenu,
@@ -291,6 +294,7 @@ function handleCanvasPointerdown(event: PointerEvent) {
   }
 
   focusCanvas()
+  fusionMessage.value = ''
   if (isPencil.value) {
     pencil.begin(event)
   } else if (selectedText.value) {
@@ -472,6 +476,13 @@ function handleDuplicateShortcut(event: KeyboardEvent) {
 function runContextAction(action: () => void) {
   action()
   focusCanvas()
+}
+
+function fuseBoardGroup(id = selectedGroupId.value) {
+  if (id && chooseSelect()) {
+    closeShapeMenu()
+    runContextAction(() => { fusionMessage.value = fuseGroupById(id) ?? '' })
+  }
 }
 
 const availableStackTargets = computed(() => stackingTargets(scene.value, groups.value, selectedIds.value))
@@ -673,11 +684,11 @@ onUnmounted(() => {
         {{ connectionMessage || (sourceElement ? sourceElement.name + ' → Click the next element' : 'Click the first element') }}
       </p>
       <p
-        v-if="textOverflow"
+        v-if="textOverflow || fusionMessage"
         class="frame-text-status"
         role="status"
       >
-        This text would extend beyond its frame.
+        {{ textOverflow ? 'This text would extend beyond its frame.' : fusionMessage }}
       </p>
       <BoardZoom
         :zoom="zoom"
@@ -711,6 +722,7 @@ onUnmounted(() => {
         :selection-size="selectionSize"
         :can-group="grouping.canGroup"
         :can-ungroup="grouping.canUngroup"
+        :can-fuse="Boolean(selectedGroupId)"
         :can-add-to-group="Boolean(grouping.targetGroupId)"
         :can-stack="!selectedFrame && availableStackTargets.length > 0"
         :can-link-frame="Boolean(linkTarget)"
@@ -722,6 +734,7 @@ onUnmounted(() => {
         @dismiss="closeShapeMenu"
         @group="runContextAction(groupSelection)"
         @ungroup="runContextAction(ungroupSelection)"
+        @fuse="fuseBoardGroup()"
         @add-to-group="runContextAction(addToGroup)"
         @link-frame="runContextAction(linkFrame)"
         @unlink-frame="runContextAction(unlinkFrame)"
@@ -781,6 +794,7 @@ onUnmounted(() => {
       @reveal="revealFromGroups"
       @rename="renameFromGroups"
       @add="addSelectionToGroup"
+      @fuse="fuseBoardGroup"
       @remove="removeGroupMember"
     />
   </div>

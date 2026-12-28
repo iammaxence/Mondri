@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, ChevronRight, ClipboardList, Copy, Group, Layers, Link, Plus, Trash2, Ungroup, Unlink } from '@lucide/vue'
+import { ArrowDown, ArrowUp, ChevronRight, ClipboardList, Combine, Copy, Group, Layers, Link, Plus, Trash2, Ungroup, Unlink } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import type { RelativeStacking } from '../domain/boardStacking'
 import type { Point } from '../domain/shapes'
@@ -9,13 +9,14 @@ const props = withDefaults(defineProps<{
   selectionSize: number
   canGroup: boolean
   canUngroup: boolean
+  canFuse?: boolean
   canAddToGroup: boolean
   canStack: boolean
   canLinkFrame?: boolean
   canInspect?: boolean
   canUnlinkFrame?: boolean
 }>(), { canLinkFrame: false, canUnlinkFrame: false })
-const emit = defineEmits<{ inspect: []; connections: []; duplicate: []; remove: []; dismiss: []; cancel: []; group: []; ungroup: []; addToGroup: []; linkFrame: []; unlinkFrame: []; pickStackTarget: [direction: RelativeStacking]; stackAtEnd: [kind: 'front' | 'back'] }>()
+const emit = defineEmits<{ inspect: []; connections: []; duplicate: []; remove: []; dismiss: []; cancel: []; group: []; ungroup: []; fuse: []; addToGroup: []; linkFrame: []; unlinkFrame: []; pickStackTarget: [direction: RelativeStacking]; stackAtEnd: [kind: 'front' | 'back'] }>()
 const menu = useTemplateRef<HTMLDivElement>('menu')
 const position = shallowRef(props.position)
 const layerMode = ref<'hover' | 'activated'>()
@@ -212,6 +213,17 @@ onUnmounted(() => {
           aria-hidden="true"
         />
         Ungroup
+      </button>
+      <button
+        v-if="canFuse"
+        type="button"
+        @click="emit('fuse')"
+      >
+        <Combine
+          :size="18"
+          aria-hidden="true"
+        />
+        Fuse group
       </button>
       <button
         v-if="canUnlinkFrame"

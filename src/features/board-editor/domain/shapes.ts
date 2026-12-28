@@ -14,7 +14,7 @@ export const defaultShapeStyle: ShapeStyle = { background: '#ffffff', cornerRadi
 export const shapeRadiusPresets = [0, 8, 16] as const
 
 export function isBoardShape(element: BoardElement): element is BoardShape {
-  return element.kind !== 'frame' && element.kind !== 'text' && element.kind !== 'stroke'
+  return shapeKinds.some(kind => kind === element.kind)
 }
 
 export function readShapeStyle(shape: BoardShape): ShapeStyle {

@@ -89,7 +89,7 @@ function metadataFrom(value) {
   }
 }
 
-function sceneFrom(value) {
+function sceneFrom(value, drawingOnly = false) {
   if (!Array.isArray(value)) {
     throw new RequestError(400, 'Invalid board scene.')
   }
@@ -101,6 +101,9 @@ function sceneFrom(value) {
     }
     ids.add(shape.id)
     const { rotation, groupId, frameId, name, metadata } = shape
+    if (drawingOnly && (shape.kind === 'frame' || shape.kind === 'fused' || groupId !== undefined || frameId !== undefined)) {
+      throw new RequestError(400, 'Invalid drawing in fused element.')
+    }
     if (rotation !== undefined && !finite(rotation)) {
       throw new RequestError(400, 'Invalid element rotation.')
     }
@@ -158,6 +161,25 @@ function sceneFrom(value) {
     }
 
     const { id, kind, x, y, width, height, background, borderWidth, cornerRadius } = shape
+    if (kind === 'fused') {
+      const { contentWidth, contentHeight, parts } = shape
+      if (
+        ![x, y, width, height, contentWidth, contentHeight].every(finite) ||
+        [width, height, contentWidth, contentHeight].some(size => size <= 0) ||
+        !Array.isArray(parts) || parts.length < 2
+      ) {
+        throw new RequestError(400, 'Invalid fused element in board scene.')
+      }
+      return {
+        id, kind, x, y, width, height, ...placement, contentWidth, contentHeight,
+        parts: parts.map(part => {
+          if (!Array.isArray(part?.transform) || part.transform.length !== 6 || !part.transform.every(finite)) {
+            throw new RequestError(400, 'Invalid drawing transform in fused element.')
+          }
+          return { drawing: sceneFrom([part.drawing], true)[0], transform: part.transform }
+        }),
+      }
+    }
     if (
       !['rectangle', 'circle', 'ellipse', 'diamond'].includes(kind) ||
       ![x, y, width, height].every(finite) ||

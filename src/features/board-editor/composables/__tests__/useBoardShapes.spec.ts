@@ -22,6 +22,38 @@ function setupShapes(scene: BoardScene = [], clickElement: (id: string) => void 
 }
 
 describe('Board shape state', () => {
+  it('should restore the original group and fuse it again when undo and redo are used', () => {
+    // Given
+    const groupId = 'diagram'
+    const members = [{ ...rectangle, groupId }, { ...rectangle, id: 'other', x: 200, groupId }]
+    const { stage, layer, shapes, onEdit } = setupShapes(members)
+    const original = shapes.scene.value
+    const groups = shapes.groups.value
+
+    try {
+      // When
+      shapes.fuseGroupById(groupId)
+      const fused = shapes.scene.value
+      const fusedId = fused[0]!.id
+      shapes.restoreHistory('undo')
+      const restored = shapes.scene.value
+      const restoredGroups = shapes.groups.value
+      shapes.restoreHistory('redo')
+
+      // Then
+      expect(fused).toEqual([expect.objectContaining({ kind: 'fused', parts: expect.any(Array) })])
+      expect(restored).toBe(original)
+      expect(restoredGroups).toBe(groups)
+      expect(shapes.scene.value).toBe(fused)
+      expect(shapes.groups.value).toEqual([])
+      expect(layer.findOne(`#${fusedId}`)).toBeDefined()
+      expect(layer.findOne('#rect')).toBeUndefined()
+      expect(onEdit).toHaveBeenCalledTimes(3)
+    } finally {
+      stage.destroy()
+    }
+  })
+
   it('should switch the open inspector when another shape is clicked', () => {
     // Given
     const other: BoardShape = { ...rectangle, id: 'other', x: 200, background: '#2a3050' }

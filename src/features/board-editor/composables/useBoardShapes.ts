@@ -17,6 +17,8 @@ import type { BoardElement, BoardGroup, BoardRelationship, BoardScene, BoardStro
 import { assignFrames, frameDragLimits, frameEditFits, setFrameLinks } from '../domain/boardFrames'
 import { attachConnectors } from '../renderers/connectorRenderer'
 import { createElementLabels } from '../renderers/elementLabels'
+import { FusedNode } from '../renderers/fusedRenderer'
+import { fuseGroup } from '../domain/boardFusion'
 import { relationshipError } from '../domain/boardRelationships'
 import { useBoardFrames } from './useBoardFrames'
 import { duplicateElements, elementsToDuplicate } from '../domain/boardDuplication'
@@ -41,6 +43,11 @@ export function useBoardShapes(
   const groups = shallowRef(resolveGroups(initialShapes, initialGroups))
   const selectedIds = shallowRef<ReadonlySet<string>>(new Set())
   const selectedElements = computed(() => shapes.value.filter(element => selectedIds.value.has(element.id)))
+  const selectedGroupId = computed(() => {
+    const id = selectedElements.value[0]?.groupId
+    return id && selectedElements.value.length > 1 && selectedElements.value.every(element => element.groupId === id)
+      ? id : undefined
+  })
   const grouping = computed(() => {
     const options = selectionGrouping(shapes.value, selectedIds.value)
     const compatible = sameFrameOwner(selectedElements.value)
@@ -487,6 +494,28 @@ export function useBoardShapes(
     }
   }
 
+  function fuseGroupById(id: string): string | undefined {
+    const group = groups.value.find(item => item.id === id)
+    if (!group || !canDragShapes.value || drag || transformer?.isTransforming() || !renderElement) {
+      return
+    }
+
+    const result = fuseGroup(shapes.value, relationships.value, group, crypto.randomUUID())
+    if ('error' in result) {
+      return result.error
+    }
+
+    clearSelection()
+    renderElement(result.fused)
+    result.memberIds.forEach(memberId => {
+      nodes.get(memberId)?.destroy()
+      nodes.delete(memberId)
+    })
+    commit(result.scene, groups.value, result.relationships)
+    syncStack(shapes.value)
+    selectIds?.([result.fused.id])
+  }
+
   function openSelectionMenu() {
     const bounds = transformer?.getClientRect()
     if (bounds && selectedIds.value.size) {
@@ -695,7 +724,8 @@ export function useBoardShapes(
     function addShapeNode(shape: BoardElement) {
       const node = shape.kind === 'stroke' ? createStrokeNode(shape)
         : shape.kind === 'text' ? createTextNode(shape)
-        : shape.kind === 'frame' ? createFrameNode(shape, selectionColor) : createShapeNode(shape)
+        : shape.kind === 'frame' ? createFrameNode(shape, selectionColor)
+        : shape.kind === 'fused' ? new FusedNode(shape) : createShapeNode(shape)
       if (node instanceof Konva.Text) {
         node.on('transform', () => {
           if ((transformer?.nodes().length ?? 0) <= 1) {
@@ -1011,6 +1041,8 @@ export function useBoardShapes(
     deleteSelection,
     grouping,
     groupSelection,
+    selectedGroupId,
+    fuseGroupById,
     addToGroup,
     ungroupSelection,
     openSelectionMenu,

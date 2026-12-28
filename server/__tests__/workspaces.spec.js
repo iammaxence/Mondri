@@ -40,6 +40,13 @@ test('should restore workspace context and isolated drawings when the server res
       { id: 'oval', kind: 'ellipse', x: 20, y: 9, width: 132, height: 70, rotation: 25, background: '#2a3050', borderWidth: 5.5 },
       { id: 'decision', kind: 'diamond', x: -40, y: 19, width: 120, height: 70, rotation: 15, background: null, cornerRadius: 8 },
       { id: 'pencil', kind: 'stroke', x: -8, y: 60, strokeWidth: 37.5, rotation: -45, color: '#2047d6', points: [{ x: 0, y: 0 }, { x: 30, y: -20 }] },
+      {
+        id: 'fused', kind: 'fused', name: 'Diagram', x: 30, y: 50, width: 140, height: 80, contentWidth: 70, contentHeight: 40,
+        parts: [
+          { drawing: { id: 'box', kind: 'rectangle', x: 0, y: 0, width: 30, height: 20, background: '#ffffff' }, transform: [1, 0, 0, 1, 0, 0] },
+          { drawing: { id: 'label', kind: 'text', x: 30, y: 0, width: 40, height: 40, fontSize: 16, alignment: 'center', text: 'Task' }, transform: [1, 0, 0, 1, 0, 0] },
+        ],
+      },
     ]
     await api.request(`/workspaces/${a.id}`, 'PATCH', { brief: 'Workspace context' })
     await api.request(`/boards/${second.id}`, 'PATCH', { instructions: 'Board context' })
