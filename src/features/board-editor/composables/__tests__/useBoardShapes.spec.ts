@@ -480,6 +480,37 @@ describe('Board shape state', () => {
 })
 
 describe('Ordered connections', () => {
+  it('should draw two distinct arrows when the Connect tool returns to the first element', () => {
+    // Given
+    const { shapes, stage, layer } = setupShapes([rectangle, { ...rectangle, id: 'target', x: 240 }])
+    const connections = useBoardConnections({
+      active: ref(false), scene: shapes.scene, connectElements: shapes.connectElements,
+      reverseConnection: shapes.reverseConnection, highlightSource: vi.fn(),
+    })
+    connections.startConnecting()
+
+    try {
+      // When
+      connections.pickConnectionEndpoint('rect')
+      connections.pickConnectionEndpoint('target')
+      connections.pickConnectionEndpoint('rect')
+
+      // Then
+      expect(connections.connectionMessage.value).toBe('')
+      expect(shapes.relationships.value).toMatchObject([
+        { fromElementId: 'rect', toElementId: 'target' },
+        { fromElementId: 'target', toElementId: 'rect' },
+      ])
+      const points = layer.find<Konva.Arrow>('.ordered-connector').map(arrow => arrow.points())
+      expect(points).toHaveLength(2)
+      const [there, back] = points
+      expect([there![0], there![2]]).toEqual([back![2], back![0]])
+      expect(there![1]).not.toBe(back![1])
+    } finally {
+      stage.destroy()
+    }
+  })
+
   it('should restore incident links when an endpoint deletion is undone', () => {
     // Given
     const { shapes, stage, layer } = setupShapes([rectangle, { ...rectangle, id: 'target', x: 240 }])

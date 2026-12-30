@@ -207,9 +207,8 @@ function relationshipsFrom(value, elements) {
   }
   const elementIds = new Set(elements.map(element => element.id))
   const ids = new Set()
-  const incoming = new Map()
   const outgoing = new Map()
-  const relationships = value.map(edge => {
+  return value.map(edge => {
     const { id, kind, fromElementId, toElementId, label } = edge ?? {}
     if (
       typeof id !== 'string' || !id.trim() || ids.has(id) || kind !== 'precedes' ||
@@ -225,24 +224,8 @@ function relationshipsFrom(value, elements) {
     ids.add(id)
     targets.add(toElementId)
     outgoing.set(fromElementId, targets)
-    incoming.set(toElementId, (incoming.get(toElementId) ?? 0) + 1)
     return { id, kind, fromElementId, toElementId, ...(label?.trim() ? { label: label.trim() } : {}) }
   })
-
-  const pending = [...elementIds].filter(id => !incoming.has(id))
-  for (let index = 0; index < pending.length; index++) {
-    for (const target of outgoing.get(pending[index]) ?? []) {
-      const remaining = incoming.get(target) - 1
-      incoming.set(target, remaining)
-      if (remaining === 0) {
-        pending.push(target)
-      }
-    }
-  }
-  if (pending.length !== elementIds.size) {
-    throw new RequestError(400, 'Board relationships cannot form a loop.')
-  }
-  return relationships
 }
 
 async function jsonBody(request) {

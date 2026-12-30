@@ -10,7 +10,8 @@ const edges: readonly BoardRelationship[] = [
 describe('Board relationships', () => {
   it.each([
     ['ui', 'db', undefined],
-    ['db', 'ui', 'This connection would create a loop.'],
+    ['db', 'ui', undefined],
+    ['api', 'ui', undefined],
     ['ui', 'api', 'These elements already have this connection.'],
     ['api', 'api', 'Choose a different element.'],
   ])('should validate the order when connecting %s to %s', (from, to, expected) => {
@@ -45,5 +46,19 @@ describe('Board relationships', () => {
 
     // Then
     expect(points).toEqual([30, 10, 30, -8, 40, -8, 40, 20])
+  })
+
+  it('should route reciprocal arrows around opposite edges when their endpoints overlap', () => {
+    // Given
+    const first = { x: 10, y: 10, width: 40, height: 40 }
+    const second = { x: 20, y: 20, width: 40, height: 40 }
+
+    // When
+    const there = connectorPoints(first, second, 18, 'above')
+    const back = connectorPoints(second, first, 18, 'below')
+
+    // Then
+    expect(there).toEqual([30, 10, 30, -8, 40, -8, 40, 20])
+    expect(back).toEqual([40, 60, 40, 78, 30, 78, 30, 50])
   })
 })

@@ -8,7 +8,7 @@ it('should keep the current source when the next connection is rejected', () => 
   const scene = ref<BoardShape[]>(['a', 'b', 'c'].map(id =>
     ({ id, kind: 'rectangle', x: 0, y: 0, width: 40, height: 40 })))
   const highlightSource = vi.fn()
-  const connectElements = vi.fn((_: string, to: string) => to === 'b' ? 'This connection would create a loop.' : undefined)
+  const connectElements = vi.fn((_: string, to: string) => to === 'b' ? 'These elements already have this connection.' : undefined)
   const connections = useBoardConnections({
     active: ref(false), scene, connectElements, reverseConnection: vi.fn(), highlightSource,
   })
@@ -21,7 +21,7 @@ it('should keep the current source when the next connection is rejected', () => 
   connections.pickConnectionEndpoint('c')
 
   // Then
-  expect(message).toMatch(/loop/)
+  expect(message).toMatch(/already have this connection/)
   expect(connectElements.mock.calls).toEqual([['a', 'b'], ['a', 'c']])
   expect(highlightSource.mock.calls).toEqual([['a'], ['c']])
   expect(connections.sourceElement.value?.id).toBe('c')

@@ -46,7 +46,7 @@ it('should preserve the transformed drawings when fusing an existing fused eleme
   })
 })
 
-it('should reject a fusion when combining its connections would create a loop', () => {
+it('should retain both directions when fusing elements that share an outside connection', () => {
   // Given
   const scene = [a, outside, b]
 
@@ -54,5 +54,7 @@ it('should reject a fusion when combining its connections would create a loop', 
   const result = fuseGroup(scene, [link('out', 'a', 'outside'), link('back', 'outside', 'b')], group, 'fused')
 
   // Then
-  expect(result).toEqual({ error: 'Fusing this group would create a loop in its connections.' })
+  expect(result).toMatchObject({
+    relationships: [link('out', 'fused', 'outside'), link('back', 'outside', 'fused')],
+  })
 })

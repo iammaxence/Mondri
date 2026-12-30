@@ -341,7 +341,7 @@ test('should preserve element and group names when a legacy scene is saved with 
   }
 })
 
-test('should preserve directed links when a board is saved and reloaded', async () => {
+test('should preserve reciprocal and longer loops when a board is saved and reloaded', async () => {
   // Given
   const api = await openServer(':memory:')
   try {
@@ -351,6 +351,8 @@ test('should preserve directed links when a board is saved and reloaded', async 
     const relationships = [
       { id: 'first', kind: 'precedes', fromElementId: 'ui', toElementId: 'api', label: 'Calls' },
       { id: 'second', kind: 'precedes', fromElementId: 'api', toElementId: 'db' },
+      { id: 'return', kind: 'precedes', fromElementId: 'api', toElementId: 'ui' },
+      { id: 'feedback', kind: 'precedes', fromElementId: 'db', toElementId: 'ui' },
     ]
     assert.equal((await api.request(path)).body.relationships, undefined)
 
@@ -366,15 +368,15 @@ test('should preserve directed links when a board is saved and reloaded', async 
   }
 })
 
-test('should reject a cyclic graph when board relationships are saved', async () => {
+test('should reject duplicate arrows in the same direction when board relationships are saved', async () => {
   // Given
   const api = await openServer(':memory:')
   try {
     const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Connections' })
     const path = '/boards/' + workspace.boards[0].id
-    const scene = ['a', 'b', 'c'].map(id => ({ id, kind: 'rectangle', x: 0, y: 0, width: 96, height: 96 }))
-    const relationships = ['a', 'b', 'c'].map((fromElementId, index) => ({
-      id: fromElementId, kind: 'precedes', fromElementId, toElementId: ['b', 'c', 'a'][index],
+    const scene = ['a', 'b'].map(id => ({ id, kind: 'rectangle', x: 0, y: 0, width: 96, height: 96 }))
+    const relationships = ['first', 'duplicate'].map(id => ({
+      id, kind: 'precedes', fromElementId: 'a', toElementId: 'b',
     }))
 
     // When
@@ -382,7 +384,7 @@ test('should reject a cyclic graph when board relationships are saved', async ()
 
     // Then
     assert.equal(result.status, 400)
-    assert.match(result.body.message, /loop/)
+    assert.match(result.body.message, /Duplicate/)
     assert.equal((await api.request(path)).body.revision, 0)
   } finally {
     await api.close()

@@ -1,5 +1,4 @@
 import type { BoardElement, BoardFrame, BoardFused, BoardFusedPart, BoardGroup, BoardRelationship, BoardScene, BoardTransform, Point, ShapeBounds } from '../../../shared/boardScene'
-import { relationshipError } from './boardRelationships'
 import { elementBounds } from './minimapGeometry'
 
 function compose([a, b, c, d, x, y]: BoardTransform, [e, f, g, h, u, v]: BoardTransform): BoardTransform {
@@ -65,9 +64,6 @@ export function fuseGroup(
     const to = memberIds.has(edge.toElementId) ? id : edge.toElementId
     if (from === to || nextLinks.some(link => link.fromElementId === from && link.toElementId === to)) {
       continue
-    }
-    if (relationshipError(nextLinks, from, to)) {
-      return { error: 'Fusing this group would create a loop in its connections.' } as const
     }
     const link = { ...edge, fromElementId: from, toElementId: to }
     nextLinks.push(link)
