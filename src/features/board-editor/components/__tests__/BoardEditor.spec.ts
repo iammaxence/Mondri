@@ -208,7 +208,40 @@ describe('Canvas panning', () => {
   })
 })
 
-describe('Shape shortcuts', () => {
+describe('Toolbar shortcuts', () => {
+  it.each([
+    ['Select', 'V', 'aria-pressed'],
+    ['Shapes', 'S', 'aria-expanded'],
+    ['Frame', 'F', 'aria-expanded'],
+    ['Pencil', 'P', 'aria-pressed'],
+    ['Text', 'T', 'aria-pressed'],
+    ['Connect', 'C', 'aria-pressed'],
+    ['Pan', 'H', 'aria-pressed'],
+  ])('should activate %s when its advertised shortcut %s is pressed', async (label, key, activeAttribute) => {
+    // Given
+    const { canvas, container, selectTool, cleanup } = mountEditor()
+    if (label === 'Select') {
+      selectTool('Pan')
+      await nextTick()
+    }
+    const button = container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+    const event = new KeyboardEvent('keydown', { key: key.toLowerCase(), bubbles: true, cancelable: true })
+
+    try {
+      // When
+      canvas.dispatchEvent(event)
+      await nextTick()
+
+      // Then
+      expect(button.title).toBe(`${label} (${key})`)
+      expect(button.getAttribute('aria-keyshortcuts')).toBe(key)
+      expect(button.getAttribute(activeAttribute)).toBe('true')
+      expect(event.defaultPrevented).toBe(true)
+    } finally {
+      cleanup()
+    }
+  })
+
   it.each(['r', 'o'])('should enter shape placement when %s is pressed on the board', async (key) => {
     // Given
     const { canvas, cleanup } = mountEditor()
@@ -226,7 +259,7 @@ describe('Shape shortcuts', () => {
     }
   })
 
-  it('should leave the board in Select mode when a shortcut letter is typed into an input', async () => {
+  it.each(['r', 'p'])('should leave the board in Select mode when %s is typed into an input', async (key) => {
     // Given
     const { canvas, cleanup } = mountEditor()
     const input = document.createElement('input')
@@ -235,7 +268,7 @@ describe('Shape shortcuts', () => {
 
     try {
       // When
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }))
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
       await nextTick()
 
       // Then

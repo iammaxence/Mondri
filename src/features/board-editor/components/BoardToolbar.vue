@@ -7,7 +7,7 @@ import { defaultTextStyle } from '../domain/boardText'
 import { defaultPencilStyle, pencilColors } from '../domain/pencil'
 import type { FramePreset, PencilStyle, TextStyle } from '../../../shared/boardScene'
 import { defaultFrameBackground, framePresets } from '../domain/boardFrames'
-import { shapeDefinitions, shapeKinds } from '../domain/shapes'
+import { shapeDefinitions, shapeKindForShortcut, shapeKinds } from '../domain/shapes'
 import type { Point, ShapeKind } from '../domain/shapes'
 type Drag = Readonly<{ pointerId: number; start: Point; origin: Point }>
 
@@ -180,8 +180,6 @@ watch(() => props.textSettingsTarget, (target) => {
   }
 })
 
-defineExpose({ showTextSettings })
-
 function changeWidth(event: Event) {
   pencilStyle.value = { ...pencilStyle.value, strokeWidth: (event.target as HTMLInputElement).valueAsNumber }
 }
@@ -210,6 +208,44 @@ function chooseFrame(preset: FramePreset) {
   closePicker()
   emit('chooseFrame', preset)
 }
+
+const toolShortcuts = {
+  select: { key: 'V', activate: chooseSelect },
+  shapes: { key: 'S', activate: togglePicker },
+  frame: { key: 'F', activate: () => togglePicker('frame') },
+  pencil: {
+    key: 'P',
+    activate() {
+      closePicker()
+      emit('choosePencil')
+    },
+  },
+  text: {
+    key: 'T',
+    activate() {
+      closePicker()
+      emit('chooseText')
+    },
+  },
+  connect: { key: 'C', activate: chooseConnect },
+  pan: { key: 'H', activate: choosePan },
+}
+
+function activateShortcut(key: string) {
+  const tool = Object.values(toolShortcuts).find(tool => tool.key === key.toUpperCase())
+  if (tool) {
+    void tool.activate()
+    return true
+  }
+
+  const shape = shapeKindForShortcut(key)
+  if (shape) {
+    chooseShape(shape)
+  }
+  return Boolean(shape)
+}
+
+defineExpose({ activateShortcut, showTextSettings })
 
 function dismissPickerOnFocusExit(event: FocusEvent) {
   if (textOpen.value && props.textSettingsTarget) {
@@ -316,7 +352,8 @@ onUnmounted(() => {
       type="button"
       class="toolbar-grip"
       aria-label="Move toolbar"
-      title="Move toolbar"
+      title="Move toolbar (arrow keys when focused)"
+      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
       @pointerdown="startDrag"
       @pointermove="moveDrag"
       @pointerup="stopDrag"
@@ -333,7 +370,8 @@ onUnmounted(() => {
       <button
         type="button"
         aria-label="Select"
-        title="Select"
+        :title="`Select (${toolShortcuts.select.key})`"
+        :aria-keyshortcuts="toolShortcuts.select.key"
         :aria-pressed="selectActive"
         @click="chooseSelect"
       >
@@ -346,9 +384,10 @@ onUnmounted(() => {
         ref="shapeButton"
         type="button"
         aria-label="Shapes"
-        title="Shapes"
+        :title="`Shapes (${toolShortcuts.shapes.key})`"
+        :aria-keyshortcuts="toolShortcuts.shapes.key"
         :aria-expanded="pickerOpen"
-        :aria-pressed="!selectActive && !panActive && !pencilActive && !textActive"
+        :aria-pressed="!selectActive && !panActive && !pencilActive && !textActive && !frameActive && !connectActive"
         :aria-controls="pickerOpen ? pickerId : undefined"
         @click="togglePicker()"
       >
@@ -361,7 +400,8 @@ onUnmounted(() => {
         ref="frameButton"
         type="button"
         aria-label="Frame"
-        title="Frame"
+        :title="`Frame (${toolShortcuts.frame.key})`"
+        :aria-keyshortcuts="toolShortcuts.frame.key"
         :aria-pressed="frameActive ?? false"
         :aria-expanded="frameOpen"
         :aria-controls="frameOpen ? pickerId : undefined"
@@ -376,7 +416,8 @@ onUnmounted(() => {
         ref="pencilButton"
         type="button"
         aria-label="Pencil"
-        title="Pencil"
+        :title="`Pencil (${toolShortcuts.pencil.key})`"
+        :aria-keyshortcuts="toolShortcuts.pencil.key"
         :aria-pressed="pencilActive ?? false"
         :aria-expanded="pencilOpen"
         :aria-controls="pencilOpen ? pickerId : undefined"
@@ -391,7 +432,8 @@ onUnmounted(() => {
         ref="textButton"
         type="button"
         aria-label="Text"
-        title="Text"
+        :title="`Text (${toolShortcuts.text.key})`"
+        :aria-keyshortcuts="toolShortcuts.text.key"
         :aria-pressed="textActive ?? false"
         :aria-expanded="textOpen"
         :aria-controls="textOpen ? pickerId : undefined"
@@ -405,7 +447,8 @@ onUnmounted(() => {
       <button
         type="button"
         aria-label="Connect"
-        title="Connect"
+        :title="`Connect (${toolShortcuts.connect.key})`"
+        :aria-keyshortcuts="toolShortcuts.connect.key"
         :aria-pressed="connectActive ?? false"
         @click="chooseConnect"
       >
@@ -417,7 +460,8 @@ onUnmounted(() => {
       <button
         type="button"
         aria-label="Pan"
-        title="Pan"
+        :title="`Pan (${toolShortcuts.pan.key})`"
+        :aria-keyshortcuts="toolShortcuts.pan.key"
         :aria-pressed="panActive"
         @click="choosePan"
       >
@@ -565,6 +609,7 @@ onUnmounted(() => {
         v-for="kind in shapeKinds"
         :key="kind"
         type="button"
+        :title="`${shapeDefinitions[kind].label} (${shapeDefinitions[kind].shortcut})`"
         :aria-keyshortcuts="shapeDefinitions[kind].shortcut"
         @click="chooseShape(kind)"
       >

@@ -20,7 +20,6 @@ import { useBoardText } from '../composables/useBoardText'
 import { useBoardShapes } from '../composables/useBoardShapes'
 import { emptyBoardHistory } from '../domain/boardHistory'
 import type { BoardHistory } from '../domain/boardHistory'
-import { shapeKindForShortcut } from '../domain/shapes'
 import { defaultTextStyle } from '../domain/boardText'
 import { defaultPencilStyle } from '../domain/pencil'
 import { useBoardPencil } from '../composables/useBoardPencil'
@@ -372,7 +371,7 @@ function queueFrame(preset: FramePreset) {
   focusCanvas()
 }
 
-function handleShapeShortcut(event: KeyboardEvent) {
+function handleToolShortcut(event: KeyboardEvent) {
   if (
     event.defaultPrevented || event.isComposing || event.repeat ||
     event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
@@ -381,7 +380,7 @@ function handleShapeShortcut(event: KeyboardEvent) {
   }
 
   const target = event.target
-  if (document.querySelector('dialog[open]')) {
+  if (document.querySelector('dialog[open]') || editor.value?.closest('[inert]')) {
     return
   }
   if (target instanceof HTMLElement) {
@@ -390,13 +389,9 @@ function handleShapeShortcut(event: KeyboardEvent) {
     }
   }
 
-  const kind = shapeKindForShortcut(event.key)
-  if (!kind) {
-    return
+  if (toolbar.value?.activateShortcut(event.key)) {
+    event.preventDefault()
   }
-
-  event.preventDefault()
-  queueShape(kind)
 }
 
 function handleHistoryShortcut(event: KeyboardEvent) {
@@ -616,13 +611,13 @@ onMounted(() => {
     }
   })
   observer.observe(container)
-  document.addEventListener('keydown', handleShapeShortcut)
+  document.addEventListener('keydown', handleToolShortcut)
   document.addEventListener('keydown', handleHistoryShortcut)
   document.addEventListener('pointerdown', finishTextOnOutsideClick, true)
 })
 
 onUnmounted(() => {
-  document.removeEventListener('keydown', handleShapeShortcut)
+  document.removeEventListener('keydown', handleToolShortcut)
   document.removeEventListener('keydown', handleHistoryShortcut)
   document.removeEventListener('pointerdown', finishTextOnOutsideClick, true)
   pencil.cancel()
