@@ -38,6 +38,7 @@ function pigmentsFrom(value) {
 
 const finite = value => typeof value === 'number' && Number.isFinite(value)
 const framePresets = new Set(['free', 'slide-wide', 'slide-standard', 'a4-portrait', 'a4-landscape', 'letter-portrait', 'letter-landscape'])
+const boardImageTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'image/bmp'])
 
 const fieldKinds = new Set(['text', 'number', 'boolean', 'url'])
 
@@ -89,7 +90,7 @@ function metadataFrom(value) {
   }
 }
 
-function sceneFrom(value, drawingOnly = false) {
+function sceneFrom(value, imageExists, drawingOnly = false) {
   if (!Array.isArray(value)) {
     throw new RequestError(400, 'Invalid board scene.')
   }
@@ -161,6 +162,17 @@ function sceneFrom(value, drawingOnly = false) {
     }
 
     const { id, kind, x, y, width, height, background, borderColor, borderWidth, cornerRadius } = shape
+    if (kind === 'image') {
+      const { assetId } = shape
+      if (
+        ![x, y, width, height].every(finite) || width <= 0 || height <= 0 ||
+        typeof assetId !== 'string' || !imageExists(assetId)
+      ) {
+        throw new RequestError(400, 'Invalid image in board scene.')
+      }
+      return { id, kind, x, y, width, height, assetId, ...placement }
+    }
+
     if (kind === 'fused') {
       const { contentWidth, contentHeight, parts } = shape
       if (
@@ -176,7 +188,7 @@ function sceneFrom(value, drawingOnly = false) {
           if (!Array.isArray(part?.transform) || part.transform.length !== 6 || !part.transform.every(finite)) {
             throw new RequestError(400, 'Invalid drawing transform in fused element.')
           }
-          return { drawing: sceneFrom([part.drawing], true)[0], transform: part.transform }
+          return { drawing: sceneFrom([part.drawing], imageExists, true)[0], transform: part.transform }
         }),
       }
     }
@@ -230,22 +242,27 @@ function relationshipsFrom(value, elements) {
   })
 }
 
-async function jsonBody(request) {
-  if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
-    throw new RequestError(415, 'Use application/json.')
-  }
+async function readBody(request, limit, tooLargeMessage) {
   const chunks = []
   let size = 0
   for await (const chunk of request) {
     size += chunk.length
-    if (size > 8 * 1024 * 1024) {
-      throw new RequestError(413, 'Board payload is too large.')
+    if (size > limit) {
+      throw new RequestError(413, tooLargeMessage)
     }
     chunks.push(chunk)
   }
+  return Buffer.concat(chunks)
+}
+
+async function jsonBody(request) {
+  if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
+    throw new RequestError(415, 'Use application/json.')
+  }
+  const bytes = await readBody(request, 8 * 1024 * 1024, 'Board payload is too large.')
   let body
   try {
-    body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    body = JSON.parse(bytes.toString('utf8'))
   } catch {
     throw new RequestError(400, 'Invalid JSON.')
   }
@@ -275,6 +292,9 @@ export function createWorkspaceServer(filename) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS element_types (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, fields TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS board_images (
+      id TEXT PRIMARY KEY, media_type TEXT NOT NULL, bytes BLOB NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS boards_workspace_idx ON boards(workspace_id);
   `)
@@ -307,6 +327,9 @@ export function createWorkspaceServer(filename) {
   const listElementTypes = db.prepare('SELECT id, name, fields FROM element_types ORDER BY name COLLATE NOCASE, id')
   const insertElementType = db.prepare('INSERT INTO element_types (id, name, fields) VALUES (?, ?, ?)')
   const setElementType = db.prepare('UPDATE element_types SET name = ?, fields = ? WHERE id = ?')
+  const insertImage = db.prepare('INSERT INTO board_images (id, media_type, bytes) VALUES (?, ?, ?)')
+  const getImage = db.prepare('SELECT media_type AS mediaType, bytes FROM board_images WHERE id = ?')
+  const hasImage = db.prepare('SELECT 1 FROM board_images WHERE id = ?')
 
   function requireRecord(query, id) {
     const row = query.get(id)
@@ -321,7 +344,28 @@ export function createWorkspaceServer(filename) {
     const path = new URL(request.url, 'http://api.internal').pathname
     const workspaceRoute = /^\/api\/workspaces\/([^/]+)(\/boards)?$/.exec(path)
     const boardRoute = /^\/api\/boards\/([^/]+)(\/scene)?$/.exec(path)
+    const imageRoute = /^\/api\/board-images\/([^/]+)$/.exec(path)
     const elementTypeRoute = /^\/api\/element-types\/([^/]+)$/.exec(path)
+    if (path === '/api/board-images' && method === 'POST') {
+      const mediaType = request.headers['content-type']
+      if (!boardImageTypes.has(mediaType)) {
+        throw new RequestError(415, 'Choose a PNG, JPEG, WebP, GIF, AVIF, or BMP image.')
+      }
+      const bytes = await readBody(request, 20 * 1024 * 1024, 'Choose an image up to 20 MB.')
+      if (!bytes.length) {
+        throw new RequestError(400, 'The image file is empty.')
+      }
+      const id = randomUUID()
+      insertImage.run(id, mediaType, bytes)
+      return [201, { id }]
+    }
+    if (imageRoute && method === 'GET') {
+      const image = getImage.get(imageRoute[1])
+      if (!image) {
+        throw new RequestError(404, 'Image not found.')
+      }
+      return [200, image.bytes, image.mediaType]
+    }
     if (path === '/api/element-types' && method === 'GET') {
       return [200, listElementTypes.all().map(type => ({ ...type, fields: JSON.parse(type.fields) }))]
     }
@@ -447,7 +491,7 @@ export function createWorkspaceServer(filename) {
       if (!Number.isSafeInteger(revision) || revision < 0) {
         throw new RequestError(400, 'Invalid board revision.')
       }
-      const elements = sceneFrom(scene)
+      const elements = sceneFrom(scene, id => Boolean(hasImage.get(id)))
       let content = elements
       if (groups !== undefined) {
         const referenced = new Set(elements.map(element => element.groupId))
@@ -489,8 +533,9 @@ export function createWorkspaceServer(filename) {
   const server = createServer(async (request, response) => {
     let status
     let body
+    let mediaType
     try {
-      [status, body] = await route(request)
+      [status, body, mediaType] = await route(request)
     } catch (error) {
       status = error instanceof RequestError ? error.status : 500
       if (status === 500) {
@@ -498,8 +543,17 @@ export function createWorkspaceServer(filename) {
       }
       body = { message: status === 500 ? 'Mondri could not access its local storage.' : error.message }
     }
-    response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    response.end(JSON.stringify(body))
+    if (mediaType) {
+      response.writeHead(status, {
+        'Content-Type': mediaType,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, max-age=31536000, immutable',
+      })
+      response.end(body)
+    } else {
+      response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      response.end(JSON.stringify(body))
+    }
   })
   server.once('close', () => db.close())
   return server

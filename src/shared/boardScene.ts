@@ -23,6 +23,11 @@ export type BoardText = Readonly<ShapeBounds & BoardPlacement & TextStyle & {
   kind: 'text'
   text: string
 }>
+export type BoardImage = Readonly<ShapeBounds & BoardPlacement & {
+  id: string
+  kind: 'image'
+  assetId: string
+}>
 export type FramePreset = 'free' | 'slide-wide' | 'slide-standard' | 'a4-portrait' | 'a4-landscape' | 'letter-portrait' | 'letter-landscape'
 export type BoardFrame = Readonly<ShapeBounds & {
   id: string
@@ -35,7 +40,7 @@ export type BoardFrame = Readonly<ShapeBounds & {
   groupId?: never
   frameId?: never
 }>
-export type BoardDrawing = BoardShape | BoardStroke | BoardText
+export type BoardDrawing = BoardShape | BoardStroke | BoardText | BoardImage
 export type BoardTransform = readonly [number, number, number, number, number, number]
 export type BoardFusedPart = Readonly<{ drawing: BoardDrawing; transform: BoardTransform }>
 export type BoardFused = Readonly<ShapeBounds & BoardPlacement & {

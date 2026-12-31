@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Circle, Diamond, Ellipse, Frame, Grip, Hand, MoveRight, MousePointer2, Pencil, RotateCw, Shapes, Square, Type } from '@lucide/vue'
+import { Circle, Diamond, Ellipse, Frame, Grip, Hand, ImagePlus, MoveRight, MousePointer2, Pencil, RotateCw, Shapes, Square, Type } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 
 import BoardTextSettings from './BoardTextSettings.vue'
@@ -9,6 +9,7 @@ import type { FramePreset, PencilStyle, TextStyle } from '../../../shared/boardS
 import { defaultFrameBackground, framePresets } from '../domain/boardFrames'
 import { shapeDefinitions, shapeKindForShortcut, shapeKinds } from '../domain/shapes'
 import type { Point, ShapeKind } from '../domain/shapes'
+import { boardImageTypes } from '../services/boardImages'
 type Drag = Readonly<{ pointerId: number; start: Point; origin: Point }>
 
 const shapeIcons = { rectangle: Square, circle: Circle, ellipse: Ellipse, diamond: Diamond } satisfies Record<ShapeKind, unknown>
@@ -19,6 +20,7 @@ const props = defineProps<{
   textActive?: boolean
   frameActive?: boolean
   connectActive?: boolean
+  imageImporting?: boolean
   selectedFrame?: { background?: string | null }
   textSettingsTarget?: string
 }>()
@@ -33,6 +35,7 @@ const emit = defineEmits<{
   chooseShape: [kind: ShapeKind]
   chooseFrame: [preset: FramePreset]
   frameBackground: [color: string | null]
+  importImage: [file: File]
 }>()
 const frameBackground = computed(() => props.selectedFrame?.background === undefined
   ? defaultFrameBackground : props.selectedFrame.background)
@@ -43,6 +46,7 @@ const keyOffsets: Partial<Record<string, Point>> = {
   ArrowDown: { x: 0, y: 10 },
 }
 const toolbar = useTemplateRef<HTMLDivElement>('toolbar')
+const imageInput = useTemplateRef<HTMLInputElement>('imageInput')
 const shapeButton = useTemplateRef<HTMLButtonElement>('shapeButton')
 const frameButton = useTemplateRef<HTMLButtonElement>('frameButton')
 const textButton = useTemplateRef<HTMLButtonElement>('textButton')
@@ -125,6 +129,20 @@ function closePicker(restoreFocus = false) {
   openPanel.value = undefined
   if (restoreFocus) {
     anchor?.focus()
+  }
+}
+
+function pickImage() {
+  closePicker()
+  imageInput.value?.click()
+}
+
+function chooseImage(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) {
+    emit('importImage', file)
   }
 }
 
@@ -396,6 +414,25 @@ onUnmounted(() => {
           aria-hidden="true"
         />
       </button>
+      <button
+        type="button"
+        aria-label="Import image"
+        title="Import image"
+        :disabled="imageImporting"
+        @click="pickImage"
+      >
+        <ImagePlus
+          :size="19"
+          aria-hidden="true"
+        />
+      </button>
+      <input
+        ref="imageInput"
+        type="file"
+        :accept="boardImageTypes.join(',')"
+        hidden
+        @change="chooseImage"
+      >
       <button
         ref="frameButton"
         type="button"

@@ -11,12 +11,14 @@ function mountToolbar(selectActive = true, textStyle?: TextStyle, selectedFrame?
   const chooseFrame = vi.fn()
   const chooseSelect = vi.fn()
   const frameBackground = vi.fn()
+  const importImage = vi.fn()
   const selected = ref<string>()
   const app = createApp({
     render: () => h(BoardToolbar, {
       selectActive, panActive: false, textSettingsTarget: selected.value, textStyle,
       selectedFrame, onChooseShape: chooseShape, onChooseSelect: chooseSelect, onChooseFrame: chooseFrame,
       onFrameBackground: frameBackground,
+      onImportImage: importImage,
     }),
   })
   app.mount(viewport)
@@ -32,6 +34,7 @@ function mountToolbar(selectActive = true, textStyle?: TextStyle, selectedFrame?
     chooseShape,
     chooseFrame,
     frameBackground,
+    importImage,
     chooseSelect,
     selected,
     cleanup() {
@@ -42,6 +45,27 @@ function mountToolbar(selectActive = true, textStyle?: TextStyle, selectedFrame?
 }
 
 describe('BoardToolbar', () => {
+  it('should emit the image file when it is picked from the toolbar', () => {
+    // Given
+    const { toolbar, importImage, cleanup } = mountToolbar()
+    const input = toolbar.querySelector<HTMLInputElement>('input[type="file"]')!
+    const openPicker = vi.spyOn(input, 'click')
+    const file = new File(['image'], 'reference.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [file] })
+
+    try {
+      // When
+      toolbar.querySelector<HTMLButtonElement>('[aria-label="Import image"]')!.click()
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+
+      // Then
+      expect(openPicker).toHaveBeenCalledOnce()
+      expect(importImage).toHaveBeenCalledExactlyOnceWith(file)
+    } finally {
+      cleanup()
+    }
+  })
+
   it('should show seven tool icons in a vertical bar when the toolbar opens', async () => {
     // Given
     const { toolbar, cleanup } = mountToolbar()

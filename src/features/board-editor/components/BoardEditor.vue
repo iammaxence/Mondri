@@ -27,6 +27,7 @@ import { useBoardViewport } from '../composables/useBoardViewport'
 import type { Point, ShapeKind } from '../domain/shapes'
 import type { ElementMetadata } from '../../../shared/elementMetadata'
 import type { BoardGroup, BoardRelationship, BoardScene, BoardText, FramePreset, PencilStyle, TextStyle } from '../../../shared/boardScene'
+import { importBoardImage } from '../services/boardImages'
 
 const props = withDefaults(defineProps<{
   initialShapes?: BoardScene
@@ -64,6 +65,9 @@ const stackPicker = useTemplateRef<InstanceType<typeof StackingTargetPicker>>('s
 const pendingStacking = shallowRef<{ direction: RelativeStacking; offset: Point }>()
 const viewportSize = shallowRef({ width: 0, height: 0 })
 const fusionMessage = ref('')
+const imageImporting = ref(false)
+const imageMessage = ref('')
+const imageImportLifetime = new AbortController()
 const {
   offset, setOffset, zoom, setZoom, isPanning, isDragging, attachViewport, leavePan, startDrag, moveDrag, stopDrag, scroll,
 } = useBoardViewport(props.initialOffset, (offset) => {
@@ -106,6 +110,7 @@ const {
   cancelShapePlacement,
   attachShapes,
   addStroke,
+  addImage,
   saveText,
   setTextVisible,
   clearSelection,
@@ -294,6 +299,7 @@ function handleCanvasPointerdown(event: PointerEvent) {
 
   focusCanvas()
   fusionMessage.value = ''
+  imageMessage.value = ''
   if (isPencil.value) {
     pencil.begin(event)
   } else if (selectedText.value) {
@@ -340,6 +346,40 @@ const viewportCenter = computed(() => ({
   x: viewportSize.value.width / 2,
   y: viewportSize.value.height / 2,
 }))
+
+async function loadImage(file: File) {
+  if (imageImporting.value || !chooseSelect()) {
+    return
+  }
+  closeShapeMenu()
+  focusCanvas()
+  imageImporting.value = true
+  imageMessage.value = ''
+  const { signal } = imageImportLifetime
+  try {
+    const image = await importBoardImage(file, signal)
+    if (signal.aborted) {
+      return
+    }
+
+    const center = boardPointAt(viewportCenter.value, offset.value, zoom.value)
+    const scale = Math.min(1, 640 / Math.max(image.width, image.height),
+      (viewportSize.value.width || 640) * 0.6 / (zoom.value * image.width),
+      (viewportSize.value.height || 640) * 0.6 / (zoom.value * image.height))
+    const width = image.width * scale
+    const height = image.height * scale
+    addImage({
+      id: crypto.randomUUID(), kind: 'image', assetId: image.assetId,
+      x: center.x - width / 2, y: center.y - height / 2, width, height,
+    })
+  } catch (error) {
+    if (!signal.aborted) {
+      imageMessage.value = error instanceof Error ? error.message : 'Mondri could not import this image.'
+    }
+  } finally {
+    imageImporting.value = false
+  }
+}
 
 function zoomCentered(value: number) {
   if (pencil.drawing()) {
@@ -617,6 +657,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  imageImportLifetime.abort()
   document.removeEventListener('keydown', handleToolShortcut)
   document.removeEventListener('keydown', handleHistoryShortcut)
   document.removeEventListener('pointerdown', finishTextOnOutsideClick, true)
@@ -679,11 +720,11 @@ onUnmounted(() => {
         {{ connectionMessage || (sourceElement ? sourceElement.name + ' → Click the next element' : 'Click the first element') }}
       </p>
       <p
-        v-if="textOverflow || fusionMessage"
+        v-if="textOverflow || fusionMessage || imageMessage || imageImporting"
         class="frame-text-status"
         role="status"
       >
-        {{ textOverflow ? 'This text would extend beyond its frame.' : fusionMessage }}
+        {{ textOverflow ? 'This text would extend beyond its frame.' : fusionMessage || imageMessage || 'Importing image…' }}
       </p>
       <BoardZoom
         :zoom="zoom"
@@ -701,6 +742,7 @@ onUnmounted(() => {
         :text-active="isText"
         :text-settings-target="selectedText?.id ?? (textDraft?.text ? textDraft.id : undefined)"
         :pencil-active="isPencil"
+        :image-importing="imageImporting"
         :pan-active="isPanning"
         @choose-connect="chooseConnect"
         @choose-text="chooseText"
@@ -709,6 +751,7 @@ onUnmounted(() => {
         @choose-pan="choosePan"
         @choose-shape="queueShape"
         @choose-frame="queueFrame"
+        @import-image="loadImage"
         @frame-background="setFrameBackground"
       />
       <ShapeContextMenu

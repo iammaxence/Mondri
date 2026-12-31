@@ -13,11 +13,12 @@ import { emptyBoardHistory, recordBoardEdit, stepBoardHistory } from '../domain/
 import type { BoardHistory } from '../domain/boardHistory'
 import { createShape, isBoardShape, minimumShapeSize, readShapeStyle } from '../domain/shapes'
 import type { Point, ShapeBounds, ShapeKind } from '../domain/shapes'
-import type { BoardElement, BoardGroup, BoardRelationship, BoardScene, BoardStroke, BoardText, FramePreset, ShapeStyle } from '../../../shared/boardScene'
+import type { BoardElement, BoardGroup, BoardImage, BoardRelationship, BoardScene, BoardStroke, BoardText, FramePreset, ShapeStyle } from '../../../shared/boardScene'
 import { assignFrames, frameDragLimits, frameEditFits, setFrameLinks } from '../domain/boardFrames'
 import { attachConnectors } from '../renderers/connectorRenderer'
 import { createElementLabels } from '../renderers/elementLabels'
 import { FusedNode } from '../renderers/fusedRenderer'
+import { createImageNode } from '../renderers/imageRenderer'
 import { fuseGroup } from '../domain/boardFusion'
 import { relationshipError } from '../domain/boardRelationships'
 import { useBoardFrames } from './useBoardFrames'
@@ -529,6 +530,14 @@ export function useBoardShapes(
     commit(assignFrames([...shapes.value, stroke], new Set([stroke.id])))
   }
 
+  function addImage(image: BoardImage) {
+    renderElement?.(image)
+    commit(assignFrames([...shapes.value, image], new Set([image.id])))
+    if (canDragShapes.value) {
+      selectIds?.([image.id])
+    }
+  }
+
   function setTextVisible(id: string, visible: boolean) {
     nodes.get(id)?.visible(visible)
   }
@@ -686,9 +695,11 @@ export function useBoardShapes(
       const [node] = selection
       const selected = shapes.value.filter(element => selectionIds.has(element.id))
       const groupId = selected[0]?.groupId
+      const isImage = selection.length === 1 && selected[0]?.kind === 'image'
       const singleGroup = selection.length > 1 && !!groupId && selected.every(element => element.groupId === groupId)
       transformer.resizeEnabled(selection.length === 1 || singleGroup)
       transformer.rotateEnabled(!selectedFrame.value && (selection.length === 1 || singleGroup))
+      transformer.shiftBehavior(isImage ? 'default' : 'none')
       transformer.nodes([...selection])
       transformer.moveToTop()
       if (selection.length !== 1 || !node) {
@@ -707,7 +718,7 @@ export function useBoardShapes(
       const stroke = shapes.value.some(element => element.id === node.id() && element.kind === 'stroke')
       const isCircle = node instanceof Konva.Circle
       const isText = node instanceof Konva.Text
-      const minimum = stroke || isText ? 1 : minimumShapeSize
+      const minimum = stroke || isText || isImage ? 1 : minimumShapeSize
       const minimumWidth = isText ? Math.max(minimumTextWidth, node.fontSize()) : minimum
       transformer.boundBoxFunc((previous, next) => {
         const { x, y } = layer.getAbsoluteScale()
@@ -716,7 +727,7 @@ export function useBoardShapes(
       transformer.ignoreStroke(!stroke)
       const fixedRatio = isCircle || stroke || (selectedFrame.value && selectedFrame.value.preset !== 'free')
       transformer.keepRatio(Boolean(fixedRatio))
-      transformer.enabledAnchors(isText ? ['middle-left', 'middle-right'] : fixedRatio ? corners : rectangleAnchors)
+      transformer.enabledAnchors(isText ? ['middle-left', 'middle-right'] : fixedRatio || isImage ? corners : rectangleAnchors)
     }
 
     selectIds = select
@@ -725,7 +736,8 @@ export function useBoardShapes(
       const node = shape.kind === 'stroke' ? createStrokeNode(shape)
         : shape.kind === 'text' ? createTextNode(shape)
         : shape.kind === 'frame' ? createFrameNode(shape, selectionColor)
-        : shape.kind === 'fused' ? new FusedNode(shape) : createShapeNode(shape)
+        : shape.kind === 'fused' ? new FusedNode(shape)
+        : shape.kind === 'image' ? createImageNode(shape) : createShapeNode(shape)
       if (node instanceof Konva.Text) {
         node.on('transform', () => {
           if ((transformer?.nodes().length ?? 0) <= 1) {
@@ -1032,6 +1044,7 @@ export function useBoardShapes(
     cancelShapePlacement,
     attachShapes,
     addStroke,
+    addImage,
     saveText,
     setTextVisible,
     clearSelection,

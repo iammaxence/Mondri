@@ -30,7 +30,7 @@ export function nameElements(scene: BoardScene): BoardScene {
 
     const label = element.kind === 'stroke' ? 'Stroke'
       : element.kind === 'text' ? 'Text' : element.kind === 'frame' ? 'Frame'
-      : element.kind === 'fused' ? 'Fused group' : shapeDefinitions[element.kind].label
+      : element.kind === 'fused' ? 'Fused group' : element.kind === 'image' ? 'Image' : shapeDefinitions[element.kind].label
     return { ...element, name: nextName(label) }
   })
 }

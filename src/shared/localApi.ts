@@ -1,8 +1,10 @@
-export async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+export async function request<T>(path: string, method = 'GET', body?: object, signal?: AbortSignal): Promise<T> {
+  const file = body instanceof Blob ? body : undefined
   const response = await fetch('/api' + path, {
     method,
-    headers: body && { 'Content-Type': 'application/json' },
-    body: body && JSON.stringify(body),
+    headers: body && { 'Content-Type': file?.type ?? 'application/json' },
+    body: file ?? (body && JSON.stringify(body)),
+    ...(signal && { signal }),
   })
   if (!response.ok) {
     const error = await response.json().catch(() => undefined)

@@ -2,6 +2,7 @@ import Konva from 'konva'
 import type { SceneCanvas } from 'konva/lib/Canvas'
 import type { BoardFused } from '../../../shared/boardScene'
 import { createShapeNode, createStrokeNode, createTextNode } from './shapeRenderer'
+import { createImageNode } from './imageRenderer'
 
 export class FusedNode extends Konva.Shape {
   private readonly drawings: readonly Konva.Shape[]
@@ -13,7 +14,8 @@ export class FusedNode extends Konva.Shape {
     })
     this.drawings = element.parts.map(({ drawing }) =>
       drawing.kind === 'stroke' ? createStrokeNode(drawing)
-        : drawing.kind === 'text' ? createTextNode(drawing) : createShapeNode(drawing))
+        : drawing.kind === 'text' ? createTextNode(drawing)
+        : drawing.kind === 'image' ? createImageNode(drawing, () => this.getLayer()?.batchDraw()) : createShapeNode(drawing))
 
     this.sceneFunc((context, shape) => {
       const canvas = context.getCanvas() as SceneCanvas

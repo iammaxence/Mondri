@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBoardConnections } from '../useBoardConnections'
 import { useBoardShapes } from '../useBoardShapes'
-import type { BoardScene, BoardShape, BoardText } from '../../../../shared/boardScene'
+import type { BoardImage, BoardScene, BoardShape, BoardText } from '../../../../shared/boardScene'
 import { stubPointerCapture } from '../../../../../tests/fixtures/boardCanvas'
 import { stubKonvaDrawing } from '../../../../../tests/fixtures/konvaDrawing'
 
@@ -162,6 +162,33 @@ describe('Board shape state', () => {
         { ...rectangle, name: 'Rectangle 1', x: 22, y: -20, width: 288, height: 48, rotation: 35 },
       ], [], [])
       expect(node.scale()).toEqual({ x: 1, y: 1 })
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it.each([true, false])('should resize an imported image with Shift set to %s', (shiftKey) => {
+    // Given
+    const image: BoardImage = { id: 'photo', kind: 'image', assetId: 'asset-1', x: 20, y: 30, width: 120, height: 60 }
+    const { stage, layer, shapes, onEdit } = setupShapes()
+    shapes.addImage(image)
+    const corner = layer.findOne<Konva.Rect>('.bottom-right')!
+    const start = corner.getAbsolutePosition()
+    vi.spyOn(stage, 'getIntersection').mockReturnValue(corner)
+    const position = { clientX: start.x + 80, clientY: start.y + 10, shiftKey }
+
+    try {
+      // When
+      stage.getContent().dispatchEvent(new MouseEvent('mousedown', { clientX: start.x, clientY: start.y }))
+      window.dispatchEvent(new MouseEvent('mousemove', position))
+      window.dispatchEvent(new MouseEvent('mouseup', position))
+
+      // Then
+      const resized = shapes.scene.value[0] as BoardImage
+      expect(resized).toMatchObject({ kind: 'image', assetId: image.assetId, name: 'Image 1' })
+      expect(resized.width).toBeGreaterThan(image.width)
+      expect(resized.width / resized.height).toBeCloseTo(shiftKey ? image.width / image.height : 200 / 70)
+      expect(onEdit).toHaveBeenCalledTimes(2)
     } finally {
       stage.destroy()
     }

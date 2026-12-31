@@ -11,10 +11,12 @@ async function openServer(filename) {
   const server = createWorkspaceServer(filename)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
+  const url = `http://127.0.0.1:${server.address().port}/api`
   return {
     close: () => new Promise(resolve => server.close(resolve)),
+    raw: (path, options) => fetch(url + path, options),
     async request(path, method = 'GET', data) {
-      const result = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
+      const result = await fetch(url + path, {
         method,
         headers: data && { 'Content-Type': 'application/json' },
         body: data && JSON.stringify(data),
@@ -23,6 +25,37 @@ async function openServer(filename) {
     },
   }
 }
+
+test('should restore imported image bytes and resized bounds when the server restarts', async () => {
+  // Given
+  const directory = await mkdtemp(join(tmpdir(), 'mondri-images-'))
+  const database = join(directory, 'mondri.sqlite')
+  let api = await openServer(database)
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'References' })
+    const boardPath = `/boards/${workspace.boards[0].id}`
+    const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=', 'base64')
+    const upload = await api.raw('/board-images', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: bytes })
+    assert.equal(upload.status, 201)
+    const { id } = await upload.json()
+    const image = { id: 'reference', kind: 'image', assetId: id, x: 0, y: 0, width: 120, height: 120 }
+    assert.equal((await api.request(boardPath + '/scene', 'PUT', { revision: 0, scene: [image] })).status, 200)
+
+    // When
+    await api.close()
+    api = await openServer(database)
+
+    // Then
+    const { body: board } = await api.request(boardPath)
+    assert.deepEqual(board.scene, [image])
+    const restored = await api.raw(`/board-images/${id}`)
+    assert.equal(restored.headers.get('content-type'), 'image/png')
+    assert.deepEqual(Buffer.from(await restored.arrayBuffer()), bytes)
+  } finally {
+    await api.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 test('should restore workspace context and isolated drawings when the server restarts', async () => {
   // Given
