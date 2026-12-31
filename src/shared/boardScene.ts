@@ -4,7 +4,7 @@ export type ShapeKind = 'rectangle' | 'circle' | 'ellipse' | 'diamond'
 export type Point = Readonly<{ x: number; y: number }>
 export type ShapeBounds = Readonly<Point & { width: number; height: number }>
 export type BoardPlacement = Readonly<Point & { rotation?: number; groupId?: string; frameId?: string | null; name?: string; metadata?: ElementMetadata }>
-export type ShapeStyle = Readonly<{ background: string | null; cornerRadius: number }>
+export type ShapeStyle = Readonly<{ background: string | null; borderColor: string; cornerRadius: number }>
 export type BoardShape = Readonly<ShapeBounds & BoardPlacement & Partial<ShapeStyle> & {
   id: string
   kind: ShapeKind

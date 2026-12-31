@@ -16,7 +16,6 @@ export function createShapeNode(shape: BoardShape): Konva.Shape {
   const style = {
     id: shape.id,
     rotation: shape.rotation ?? 0,
-    stroke: '#405b47',
     strokeWidth: shape.borderWidth ?? 2,
     strokeScaleEnabled: false,
   }
@@ -31,7 +30,7 @@ export function createShapeNode(shape: BoardShape): Konva.Shape {
 }
 
 export function applyShapeStyle(node: Konva.Shape, style: ShapeStyle) {
-  node.setAttrs({ fill: style.background ?? undefined, cornerRadius: style.cornerRadius })
+  node.setAttrs({ fill: style.background ?? undefined, stroke: style.borderColor, cornerRadius: style.cornerRadius })
 }
 
 export function createFrameNode(frame: BoardFrame, color: string) {

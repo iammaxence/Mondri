@@ -15,13 +15,13 @@ const stroke: BoardStroke = {
 describe('Shape rendering', () => {
   it.each([
     { background: '#ffffff', borderWidth: 2, expectedFill: '#ffffff' },
-    { background: '#2a3050', borderWidth: 5.5, cornerRadius: 16, expectedFill: '#2a3050' },
+    { background: '#2a3050', borderColor: '#efb92f', borderWidth: 5.5, cornerRadius: 16, expectedFill: '#2a3050' },
     { background: null, borderWidth: 4, expectedFill: undefined },
     { background: undefined, borderWidth: undefined, expectedFill: '#e0eadb' },
-  ])('should render the saved appearance when background is $background', ({ background, borderWidth, cornerRadius, expectedFill }) => {
+  ])('should render the saved appearance when background is $background', ({ background, borderColor, borderWidth, cornerRadius, expectedFill }) => {
     // Given
     const shape: BoardShape = {
-      id: 'rect', kind: 'rectangle', x: 0, y: 0, width: 100, height: 65, background, borderWidth, cornerRadius,
+      id: 'rect', kind: 'rectangle', x: 0, y: 0, width: 100, height: 65, background, borderColor, borderWidth, cornerRadius,
     }
 
     // When
@@ -29,6 +29,7 @@ describe('Shape rendering', () => {
 
     // Then
     expect(node.fill()).toBe(expectedFill)
+    expect(node.stroke()).toBe(borderColor ?? '#405b47')
     expect(node.strokeWidth()).toBe(borderWidth ?? 2)
     expect(node.cornerRadius()).toBe(cornerRadius ?? 0)
   })

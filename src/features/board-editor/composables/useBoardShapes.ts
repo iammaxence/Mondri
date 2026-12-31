@@ -254,7 +254,7 @@ export function useBoardShapes(
     }
 
     const current = readShapeStyle(shape)
-    if (current.background === style.background && current.cornerRadius === style.cornerRadius) {
+    if (current.background === style.background && current.borderColor === style.borderColor && current.cornerRadius === style.cornerRadius) {
       return
     }
 

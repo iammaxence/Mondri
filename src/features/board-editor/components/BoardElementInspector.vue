@@ -2,7 +2,9 @@
 import { Link2, SlidersHorizontal, X } from '@lucide/vue'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { BoardElement, ShapeStyle } from '../../../shared/boardScene'
+import { pencilColors } from '../domain/pencil'
 import { defaultShapeStyle, isBoardShape, readShapeStyle, shapeRadiusPresets } from '../domain/shapes'
+import BoardAppearanceSection from './BoardAppearanceSection.vue'
 
 const props = defineProps<{ element: BoardElement }>()
 const emit = defineEmits<{ close: []; shapeStyle: [style: ShapeStyle] }>()
@@ -10,6 +12,7 @@ const tab = defineModel<'details' | 'connections'>('tab', { required: true })
 const detailsOpened = ref(tab.value === 'details')
 const panel = useTemplateRef<HTMLElement>('panel')
 const shapeStyle = computed(() => isBoardShape(props.element) ? readShapeStyle(props.element) : undefined)
+const borderColors = [{ label: 'Black', value: defaultShapeStyle.borderColor }, ...pencilColors]
 
 function changeShapeStyle(patch: Partial<ShapeStyle>) {
   if (shapeStyle.value) {
@@ -94,57 +97,111 @@ defineExpose({ focus: () => panel.value?.focus({ preventScroll: true }) })
         aria-label="Shape appearance"
       >
         <h3>Appearance</h3>
-        <label>
-          Background
-          <input
-            type="color"
-            :value="shapeStyle.background ?? defaultShapeStyle.background"
-            @change="changeShapeStyle({ background: ($event.target as HTMLInputElement).value })"
-          >
-        </label>
-        <div class="appearance-options">
-          <button
-            type="button"
-            :aria-pressed="shapeStyle.background === defaultShapeStyle.background"
-            @click="changeShapeStyle({ background: defaultShapeStyle.background })"
-          >
-            White
-          </button>
-          <button
-            type="button"
-            :aria-pressed="shapeStyle.background === null"
-            @click="changeShapeStyle({ background: null })"
-          >
-            Transparent
-          </button>
-        </div>
-        <template v-if="element.kind === 'rectangle' || element.kind === 'diamond'">
+        <BoardAppearanceSection label="Background">
+          <template #preview>
+            <span
+              class="appearance-swatch"
+              :class="{ 'is-transparent': shapeStyle.background === null }"
+              :style="{ '--swatch-color': shapeStyle.background ?? undefined }"
+            />
+          </template>
           <label>
-            Border radius (px)
+            Color
             <input
-              type="number"
-              min="0"
-              step="any"
-              :value="shapeStyle.cornerRadius"
-              @change="changeCornerRadius($event.target as HTMLInputElement)"
+              type="color"
+              aria-label="Custom background color"
+              :value="shapeStyle.background ?? defaultShapeStyle.background"
+              @change="changeShapeStyle({ background: ($event.target as HTMLInputElement).value })"
             >
           </label>
           <div
-            class="appearance-options"
+            class="appearance-presets"
             role="group"
-            aria-label="Border radius presets"
+            aria-label="Background presets"
           >
             <button
-              v-for="radius in shapeRadiusPresets"
-              :key="radius"
               type="button"
-              :aria-pressed="shapeStyle.cornerRadius === radius"
-              @click="changeShapeStyle({ cornerRadius: radius })"
+              :aria-pressed="shapeStyle.background === defaultShapeStyle.background"
+              @click="changeShapeStyle({ background: defaultShapeStyle.background })"
             >
-              {{ radius }} px
+              White
+            </button>
+            <button
+              type="button"
+              :aria-pressed="shapeStyle.background === null"
+              @click="changeShapeStyle({ background: null })"
+            >
+              Transparent
             </button>
           </div>
-        </template>
+        </BoardAppearanceSection>
+        <BoardAppearanceSection label="Border">
+          <template #preview>
+            <span
+              class="appearance-swatch"
+              :style="{ '--swatch-color': shapeStyle.borderColor }"
+            />
+          </template>
+          <label>
+            Color
+            <input
+              type="color"
+              aria-label="Custom border color"
+              :value="shapeStyle.borderColor"
+              @change="changeShapeStyle({ borderColor: ($event.target as HTMLInputElement).value })"
+            >
+          </label>
+          <div
+            class="border-colors"
+            role="group"
+            aria-label="Border color palette"
+          >
+            <button
+              v-for="color in borderColors"
+              :key="color.value"
+              type="button"
+              :aria-label="color.label"
+              :title="color.label"
+              :aria-pressed="shapeStyle.borderColor.toLowerCase() === color.value"
+              @click="changeShapeStyle({ borderColor: color.value })"
+            >
+              <span
+                class="appearance-swatch"
+                :style="{ '--swatch-color': color.value }"
+              />
+            </button>
+          </div>
+          <div
+            v-if="element.kind === 'rectangle' || element.kind === 'diamond'"
+            class="border-radius"
+          >
+            <label>
+              Radius (px)
+              <input
+                type="number"
+                min="0"
+                step="any"
+                :value="shapeStyle.cornerRadius"
+                @change="changeCornerRadius($event.target as HTMLInputElement)"
+              >
+            </label>
+            <div
+              class="appearance-presets"
+              role="group"
+              aria-label="Border radius presets"
+            >
+              <button
+                v-for="radius in shapeRadiusPresets"
+                :key="radius"
+                type="button"
+                :aria-pressed="shapeStyle.cornerRadius === radius"
+                @click="changeShapeStyle({ cornerRadius: radius })"
+              >
+                {{ radius }} px
+              </button>
+            </div>
+          </div>
+        </BoardAppearanceSection>
       </section>
       <slot name="details" />
     </div>
@@ -339,13 +396,11 @@ defineExpose({ focus: () => panel.value?.focus({ preventScroll: true }) })
 
 .shape-appearance {
   display: grid;
-  gap: var(--space-3);
   margin-block-end: var(--space-4);
-  padding-block-end: var(--space-4);
   border-block-end: var(--border-width) solid var(--color-border);
 
   h3 {
-    margin: 0;
+    margin: 0 0 var(--space-3);
     font-size: var(--font-size-body);
     font-weight: var(--font-weight-semibold);
   }
@@ -358,10 +413,26 @@ defineExpose({ focus: () => panel.value?.focus({ preventScroll: true }) })
   }
 
   input[type='color'] {
-    inline-size: var(--size-touch);
-    block-size: var(--size-control);
-    padding: var(--space-2);
+    inline-size: var(--size-control-sm);
+    min-block-size: var(--size-control-sm);
+    block-size: var(--size-control-sm);
+    padding: var(--space-1);
+    border-radius: var(--radius-round);
     cursor: pointer;
+
+    &::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    &::-webkit-color-swatch {
+      border: 0;
+      border-radius: var(--radius-round);
+    }
+
+    &::-moz-color-swatch {
+      border: 0;
+      border-radius: var(--radius-round);
+    }
   }
 
   input[type='number'] {
@@ -369,15 +440,80 @@ defineExpose({ focus: () => panel.value?.focus({ preventScroll: true }) })
   }
 }
 
-.appearance-options {
+.appearance-presets {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-background);
+
+  button {
+    --button-surface: transparent;
+    --button-border: transparent;
+
+    flex: 1;
+    min-block-size: var(--size-control-sm);
+    padding-inline: var(--space-2);
+  }
 
   button[aria-pressed='true'] {
-    border-color: var(--color-focus);
-    background: var(--color-selection);
-    color: var(--color-selection-ink);
+    --button-surface: var(--color-surface-raised);
+    --button-border: var(--color-border);
+    --button-text: var(--color-primary-active);
+
+    box-shadow: var(--shadow-subtle);
   }
+}
+
+.appearance-swatch {
+  display: block;
+  inline-size: var(--size-icon);
+  block-size: var(--size-icon);
+  border: var(--border-width) solid var(--color-border-hover);
+  border-radius: var(--radius-round);
+  background-color: var(--swatch-color, var(--color-surface-raised));
+
+  &.is-transparent {
+    background-image: linear-gradient(135deg, transparent 44%, var(--color-text-secondary) 46% 54%, transparent 56%);
+  }
+}
+
+.border-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+
+  button {
+    --button-surface: transparent;
+    --button-border: transparent;
+
+    inline-size: var(--size-control-sm);
+    min-block-size: var(--size-control-sm);
+    padding: 0;
+    border-radius: var(--radius-round);
+
+    &[aria-pressed='true'] {
+      --button-surface: var(--color-selection);
+      --button-border: var(--color-selection-border);
+
+      .appearance-swatch {
+        outline: var(--focus-width) solid var(--color-focus);
+        outline-offset: var(--border-width);
+      }
+    }
+  }
+
+  .appearance-swatch {
+    inline-size: var(--size-icon-tool);
+    block-size: var(--size-icon-tool);
+  }
+}
+
+.border-radius {
+  display: grid;
+  gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: var(--border-width) solid var(--color-border);
 }
 </style>

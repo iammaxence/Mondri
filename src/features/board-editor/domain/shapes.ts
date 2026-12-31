@@ -10,7 +10,7 @@ export const shapeDefinitions = {
 
 export const shapeKinds = Object.keys(shapeDefinitions) as readonly ShapeKind[]
 export const minimumShapeSize = 12
-export const defaultShapeStyle: ShapeStyle = { background: '#ffffff', cornerRadius: 0 }
+export const defaultShapeStyle: ShapeStyle = { background: '#ffffff', borderColor: '#000000', cornerRadius: 0 }
 export const shapeRadiusPresets = [0, 8, 16] as const
 
 export function isBoardShape(element: BoardElement): element is BoardShape {
@@ -20,6 +20,7 @@ export function isBoardShape(element: BoardElement): element is BoardShape {
 export function readShapeStyle(shape: BoardShape): ShapeStyle {
   return {
     background: shape.background === undefined ? '#e0eadb' : shape.background,
+    borderColor: shape.borderColor ?? '#405b47',
     cornerRadius: shape.cornerRadius ?? defaultShapeStyle.cornerRadius,
   }
 }

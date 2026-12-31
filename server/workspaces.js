@@ -160,7 +160,7 @@ function sceneFrom(value, drawingOnly = false) {
       return { id, kind, x, y, ...placement, strokeWidth, color, points: points.map(({ x, y }) => ({ x, y })) }
     }
 
-    const { id, kind, x, y, width, height, background, borderWidth, cornerRadius } = shape
+    const { id, kind, x, y, width, height, background, borderColor, borderWidth, cornerRadius } = shape
     if (kind === 'fused') {
       const { contentWidth, contentHeight, parts } = shape
       if (
@@ -187,6 +187,7 @@ function sceneFrom(value, drawingOnly = false) {
       (kind === 'circle' && width !== height) ||
       (background !== undefined && background !== null &&
         (typeof background !== 'string' || !/^#[0-9a-f]{6}$/i.test(background))) ||
+      (borderColor !== undefined && (typeof borderColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(borderColor))) ||
       (borderWidth !== undefined && (!finite(borderWidth) || borderWidth <= 0)) ||
       (cornerRadius !== undefined && (!finite(cornerRadius) || cornerRadius < 0))
     ) {
@@ -195,6 +196,7 @@ function sceneFrom(value, drawingOnly = false) {
     return {
       id, kind, x, y, width, height, ...placement,
       ...(background === undefined ? {} : { background }),
+      ...(borderColor === undefined ? {} : { borderColor }),
       ...(borderWidth === undefined ? {} : { borderWidth }),
       ...(cornerRadius === undefined ? {} : { cornerRadius }),
     }

@@ -93,7 +93,7 @@ describe('Board shape state', () => {
       // Then
       expect(onEdit).toHaveBeenCalledExactlyOnceWith([{
         id: expect.any(String), kind: 'rectangle', name: 'Rectangle 1', x: 28, y: 52, width: 144, height: 96,
-        background: '#ffffff', cornerRadius: 0,
+        background: '#ffffff', borderColor: '#000000', cornerRadius: 0,
       }], [], [])
       expect(shapes.isPlacingShape.value).toBe(false)
     } finally {
@@ -105,7 +105,7 @@ describe('Board shape state', () => {
     // Given
     const saved = { ...rectangle, borderWidth: 4 }
     const { stage, layer, shapes, onEdit } = setupShapes([saved])
-    const style = { background: null, cornerRadius: 8 }
+    const style = { background: null, borderColor: '#2047d6', cornerRadius: 8 }
     const node = layer.findOne<Konva.Rect>('#rect')!
 
     try {
@@ -114,6 +114,7 @@ describe('Board shape state', () => {
 
       // Then
       expect(node.fill()).toBeUndefined()
+      expect(node.stroke()).toBe('#2047d6')
       expect(node.strokeWidth()).toBe(4)
       expect(node.cornerRadius()).toBe(8)
       expect(onEdit).toHaveBeenCalledExactlyOnceWith([{ ...saved, name: 'Rectangle 1', ...style }], [], [])
@@ -125,7 +126,8 @@ describe('Board shape state', () => {
   it('should restore a shape’s previous appearance when undoing an appearance edit', () => {
     // Given
     const { stage, layer, shapes } = setupShapes([rectangle])
-    shapes.setShapeStyle(rectangle.id, { background: null, cornerRadius: 8 })
+    shapes.setShapeStyle(rectangle.id, { background: '#e0eadb', borderColor: '#2047d6', cornerRadius: 0 })
+    const editedBorder = layer.findOne<Konva.Rect>('#rect')?.stroke()
 
     try {
       // When
@@ -133,8 +135,11 @@ describe('Board shape state', () => {
 
       // Then
       const node = layer.findOne<Konva.Rect>('#rect')!
+      expect(editedBorder).toBe('#2047d6')
       expect(node.fill()).toBe('#e0eadb')
       expect(node.cornerRadius()).toBe(0)
+      expect(node.stroke()).toBe('#405b47')
+      expect(shapes.scene.value[0]).toEqual({ ...rectangle, name: 'Rectangle 1' })
     } finally {
       stage.destroy()
     }

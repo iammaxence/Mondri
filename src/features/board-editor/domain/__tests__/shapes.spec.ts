@@ -17,7 +17,7 @@ describe('createShape', () => {
     // Then
     expect(shape).toEqual({
       id: 'element-id', kind, x: center.x - width / 2, y: center.y - height / 2, width, height,
-      background: '#ffffff', cornerRadius: 0,
+      background: '#ffffff', borderColor: '#000000', cornerRadius: 0,
     })
   })
 })
