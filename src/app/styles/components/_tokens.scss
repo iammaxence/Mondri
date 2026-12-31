@@ -17,5 +17,25 @@
   --minimap-shape: var(--color-border-hover);
   --minimap-viewport: var(--color-selection-outline);
   --minimap-viewport-tint: color-mix(in srgb, var(--color-selection-outline) 9%, transparent);
+  --connector-color: var(--color-text-secondary);
+  --connector-stroke-width: 1.5px;
+  --connector-hit-width: 12px;
+  --connector-routing-gap: 18px;
+  --connector-bend-radius: 26px;
+  --connector-arrow-length: 9px;
+  --connector-arrow-width: 8px;
+  --connector-label-size: 13px;
+  --connector-label-offset: 18px;
+  --connector-rest-opacity: 0.72;
+  --connector-emphasis-duration: var(--duration-standard);
+  --connector-particle-radius: 3.5px;
+  --connector-particle-speed: 150; // Screen pixels per second.
+  --connector-ripple-start: 4px;
+  --connector-ripple-end: 14px;
+  --connector-ripple-width: var(--border-width);
+  --connector-ripple-opacity: 0.46;
+  --connector-ripple-duration: 500ms;
+  --connector-pulse-pause: 360ms;
+  --connector-easing: ease-out;
   --size-liquid-banner: clamp(var(--space-10), 5vw, var(--space-11));
 }

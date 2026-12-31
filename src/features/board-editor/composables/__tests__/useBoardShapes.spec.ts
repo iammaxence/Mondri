@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBoardConnections } from '../useBoardConnections'
 import { useBoardShapes } from '../useBoardShapes'
+import { readConnectorStyle } from '../../renderers/connectorStyle'
 import type { BoardImage, BoardScene, BoardShape, BoardText } from '../../../../shared/boardScene'
 import { stubPointerCapture } from '../../../../../tests/fixtures/boardCanvas'
 import { stubKonvaDrawing } from '../../../../../tests/fixtures/konvaDrawing'
@@ -542,6 +543,27 @@ describe('Board shape state', () => {
 })
 
 describe('Ordered connections', () => {
+  it('should delete only the connector when the arrow shaft is selected', () => {
+    // Given
+    const { shapes, stage, layer } = setupShapes([rectangle, { ...rectangle, id: 'target', x: 240 }])
+    shapes.setConnectorStyle(readConnectorStyle(undefined, true))
+    shapes.connectElements('rect', 'target')
+    const arrow = layer.findOne<Konva.Arrow>('.ordered-connector')!
+
+    try {
+      // When
+      stage.fire('pointerdown', { target: arrow, evt: new PointerEvent('pointerdown') })
+      shapes.deleteSelection()
+
+      // Then
+      expect(shapes.relationships.value).toEqual([])
+      expect(shapes.scene.value.map(element => element.id)).toEqual(['rect', 'target'])
+    } finally {
+      shapes.disposeConnectors()
+      stage.destroy()
+    }
+  })
+
   it('should attach each arrow to the selected sides when connecting in both directions', () => {
     // Given
     const { shapes, stage, layer } = setupShapes([rectangle, { ...rectangle, id: 'target', x: 240 }])

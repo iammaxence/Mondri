@@ -3,6 +3,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import type { BoardRelationship } from '../../../../shared/boardScene'
 import { stubKonvaDrawing } from '../../../../../tests/fixtures/konvaDrawing'
 import { attachConnectors } from '../connectorRenderer'
+import { readConnectorStyle } from '../connectorStyle'
 
 const forward: BoardRelationship = { id: 'forward', kind: 'precedes', fromElementId: 'a', toElementId: 'b' }
 const backward: BoardRelationship = { id: 'backward', kind: 'precedes', fromElementId: 'b', toElementId: 'a' }
@@ -15,12 +16,15 @@ function setupRenderer() {
   const to = new Konva.Rect({ x: 120, y: 10, width: 40, height: 40 })
   stage.add(layer)
   layer.add(from, to)
-  const { sync } = attachConnectors(layer, new Map([['a', from], ['b', to]]), '#244bff')
+  const renderer = attachConnectors(layer, new Map([['a', from], ['b', to]]), {
+    ...readConnectorStyle(), emphasisDuration: 0,
+  })
   onTestFinished(() => {
+    renderer.destroy()
     stage.destroy()
     vi.restoreAllMocks()
   })
-  return { layer, from, to, sync }
+  return { stage, layer, from, to, ...renderer }
 }
 
 it('should update the same arrow when an endpoint moves', () => {
@@ -35,7 +39,26 @@ it('should update the same arrow when an endpoint moves', () => {
 
   // Then
   expect(layer.findOne('.ordered-connector')).toBe(arrow)
-  expect(arrow.points()).toEqual([50, 30, 120, 80])
+  expect(arrow.bezier()).toBe(true)
+  expect(arrow.points()).toEqual([50, 30, 85, 30, 85, 80, 120, 80])
+})
+
+it('should round the bends while keeping the chosen attachment directions when the ports are on different sides', () => {
+  // Given
+  const { layer, sync } = setupRenderer()
+
+  // When
+  sync([{ ...forward, fromSide: 'right', toSide: 'top' }], 0)
+
+  // Then
+  const arrow = layer.findOne<Konva.Arrow>('.ordered-connector')!
+  const points = arrow.points()
+  expect(arrow.bezier()).toBe(true)
+  expect(points.slice(0, 2)).toEqual([50, 30])
+  expect(points[3]).toBe(30)
+  expect(points.slice(-2)).toEqual([140, 10])
+  expect(points.at(-4)).toBe(140)
+  expect(points.at(-3)).toBeLessThan(10)
 })
 
 it('should follow the chosen edges when attached elements rotate or resize', () => {
@@ -83,7 +106,82 @@ it('should move the existing connector group when the frame count changes', () =
   // Then
   expect(layer.find('Group')).toEqual([group])
   expect(group.zIndex()).toBe(2)
-  expect(group.listening()).toBe(false)
+  expect(group.listening()).toBe(true)
+})
+
+it('should emphasize the connector without starting a pulse when it is hovered', () => {
+  // Given
+  const { stage, layer, sync } = setupRenderer()
+  sync([forward], 0)
+  const arrow = layer.findOne<Konva.Arrow>('.ordered-connector')!
+
+  // When
+  arrow.fire('pointerenter')
+
+  // Then
+  expect(arrow.strokeWidth()).toBe(1.5)
+  expect(arrow.hitStrokeWidth()).toBeGreaterThan(arrow.strokeWidth())
+  expect(arrow.opacity()).toBe(1)
+  expect(stage.findOne('.arrival-pulse-layer')).toBeUndefined()
+})
+
+it('should run the pulse only on the outgoing connection when its source is selected', () => {
+  // Given
+  const { stage, layer, sync, setSelection } = setupRenderer()
+  sync([forward, backward], 0)
+
+  // When
+  setSelection(undefined, new Set(['a']))
+
+  // Then
+  expect(layer.findOne<Konva.Arrow>('#forward')?.opacity()).toBe(1)
+  expect(layer.findOne<Konva.Arrow>('#backward')?.opacity()).toBeLessThan(1)
+  expect(stage.findOne<Konva.Layer>('.arrival-pulse-layer')?.listening()).toBe(false)
+})
+
+it('should keep selection static when reduced motion is enabled', () => {
+  // Given
+  const { stage, layer, sync, setSelection, setStyle } = setupRenderer()
+  setStyle(readConnectorStyle(undefined, true))
+  sync([forward], 0)
+
+  // When
+  setSelection(forward.id, new Set())
+
+  // Then
+  expect(layer.findOne<Konva.Arrow>('#forward')?.opacity()).toBe(1)
+  expect(stage.findOne('.arrival-pulse-layer')).toBeUndefined()
+})
+
+it('should replace the moving particle with a ripple at the destination anchor on arrival', () => {
+  // Given
+  const { stage, sync, setSelection, setStyle } = setupRenderer()
+  setStyle({ ...readConnectorStyle(), emphasisDuration: 0, accent: '#d43b39' })
+  sync([forward], 0)
+  setSelection(forward.id, new Set())
+  const overlay = stage.findOne<Konva.Layer>('.arrival-pulse-layer')!
+  const animation = [...Konva.Animation.animations].find(item => item.getLayers().includes(overlay))!
+  const drawing = overlay.getChildren()[0] as Konva.Shape
+  const context = {
+    save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), setAttr: vi.fn(), arc: vi.fn(), stroke: vi.fn(), fill: vi.fn(),
+  }
+  const halfway = 70 / 150 * 1000 / 2
+
+  // When
+  animation.func({ ...animation.frame, timeDiff: halfway })
+  drawing.sceneFunc()(context as unknown as Konva.Context, drawing)
+  animation.func({ ...animation.frame, timeDiff: halfway })
+  drawing.sceneFunc()(context as unknown as Konva.Context, drawing)
+  setSelection(undefined, new Set())
+
+  // Then
+  expect(context.arc).toHaveBeenNthCalledWith(1, 85, 30, 3.5, 0, 2 * Math.PI)
+  expect(context.arc).toHaveBeenNthCalledWith(2, 120, 30, 4, 0, 2 * Math.PI)
+  expect(context.setAttr).toHaveBeenCalledWith('fillStyle', '#d43b39')
+  expect(context.setAttr).toHaveBeenCalledWith('strokeStyle', '#d43b39')
+  expect(context.fill).toHaveBeenCalledOnce()
+  expect(context.stroke).toHaveBeenCalledOnce()
+  expect(animation.isRunning()).toBe(false)
 })
 
 it('should remove only the corresponding arrow and label when a connection is removed', () => {

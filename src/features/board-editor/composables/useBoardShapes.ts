@@ -16,6 +16,7 @@ import type { Point, ShapeBounds, ShapeKind } from '../domain/shapes'
 import type { BoardElement, BoardGroup, BoardImage, BoardRelationship, BoardScene, BoardStroke, BoardText, ConnectionSides, FramePreset, ShapeStyle } from '../../../shared/boardScene'
 import { assignFrames, frameDragLimits, frameEditFits, setFrameLinks } from '../domain/boardFrames'
 import { attachConnectors } from '../renderers/connectorRenderer'
+import type { ConnectorStyle } from '../renderers/connectorStyle'
 import { createElementLabels } from '../renderers/elementLabels'
 import { FusedNode } from '../renderers/fusedRenderer'
 import { createImageNode } from '../renderers/imageRenderer'
@@ -44,6 +45,7 @@ export function useBoardShapes(
   const shapes = shallowRef(nameElements(initialShapes))
   const groups = shallowRef(resolveGroups(initialShapes, initialGroups))
   const selectedIds = shallowRef<ReadonlySet<string>>(new Set())
+  const selectedConnectorId = shallowRef<string>()
   const selectedElements = computed(() => shapes.value.filter(element => selectedIds.value.has(element.id)))
   const selectedGroupId = computed(() => {
     const id = selectedElements.value[0]?.groupId
@@ -91,6 +93,10 @@ export function useBoardShapes(
   const canDragShapes = computed(() => !shapeEditingBlocked.value && !isPlacingShape.value && !isPlacingFrame.value)
   watch(canDragShapes, (enabled) => {
     nodes.forEach(node => node.draggable(enabled))
+    connectors?.setInteractive(enabled)
+  }, { flush: 'sync' })
+  watch([selectedConnectorId, selectedIds], ([id, elements]) => {
+    connectors?.setSelection(id, elements)
   }, { flush: 'sync' })
 
   let cancelMarquee: ((event?: PointerEvent) => void) | undefined
@@ -99,6 +105,7 @@ export function useBoardShapes(
     cancelMarquee?.()
     transformer?.stopTransform()
     selectedIds.value = new Set()
+    selectedConnectorId.value = undefined
     transformer?.nodes([])
   }
 
@@ -158,6 +165,16 @@ export function useBoardShapes(
     if (relationships.value.length || connectors) {
       connectors?.sync(relationships.value, shapes.value.filter(element => element.kind === 'frame').length)
     }
+  }
+
+  function setConnectorStyle(style: ConnectorStyle) {
+    connectors?.setStyle(style)
+    refreshConnections()
+  }
+
+  function disposeConnectors() {
+    connectors?.destroy()
+    connectors = undefined
   }
 
   function syncStack(scene: BoardScene) {
@@ -419,6 +436,11 @@ export function useBoardShapes(
 
   function deleteSelection() {
     closeShapeMenu()
+    if (selectedConnectorId.value) {
+      removeConnection(selectedConnectorId.value)
+      return
+    }
+
     const ids = selectedIds.value
     if (!ids.size) {
       return
@@ -490,6 +512,9 @@ export function useBoardShapes(
 
   function removeConnection(id: string) {
     if (relationships.value.some(edge => edge.id === id)) {
+      if (selectedConnectorId.value === id) {
+        selectedConnectorId.value = undefined
+      }
       commit(shapes.value, groups.value, relationships.value.filter(edge => edge.id !== id))
     }
   }
@@ -609,7 +634,8 @@ export function useBoardShapes(
     const layer = new Konva.Layer()
     canvas.add(layer)
     contentLayer = layer
-    connectors = attachConnectors(layer, nodes, selectionColor)
+    connectors = attachConnectors(layer, nodes)
+    connectors.setInteractive(canDragShapes.value)
     labels = createElementLabels(layer, nodes, () => shapes.value, {
       text: labelColor, frame: selectionColor, outline: labelOutline,
     })
@@ -699,6 +725,7 @@ export function useBoardShapes(
         return
       }
 
+      selectedConnectorId.value = undefined
       selectedIds.value = selectionIds
 
       if (!transformer) {
@@ -975,6 +1002,16 @@ export function useBoardShapes(
         return
       }
 
+      const connectorId = canDragShapes.value ? connectors?.idAt(event.target) : undefined
+      if (connectorId) {
+        if (selectedConnectorId.value !== connectorId) {
+          clearSelection()
+          closeShapeMenu()
+          selectedConnectorId.value = connectorId
+        }
+        return
+      }
+
       const nodeAtPointer = nodes.get(event.target.id())
       if (nodeAtPointer && !pendingFrame.value) {
         pendingShape.value = undefined
@@ -1039,6 +1076,8 @@ export function useBoardShapes(
     relationships: computed(() => relationships.value),
     contextElementId,
     connectElements,
+    setConnectorStyle,
+    disposeConnectors,
     getConnectionAnchors,
     reverseConnection,
     labelConnection,

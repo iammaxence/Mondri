@@ -4,6 +4,8 @@ Mondri is a local-first whiteboard project for sketching software architecture, 
 
 The current app supports named workspaces, multiple boards, a global finder, and shape editing. It uses Vue 3, TypeScript, SCSS, Vite, and local SQLite storage.
 
+![Mondri whiteboard preview](./mondri-visual.png)
+
 ## Planned features
 
 - Freehand drawing, shapes, images, and a shared library of reusable figures.

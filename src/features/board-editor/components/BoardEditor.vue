@@ -28,6 +28,7 @@ import type { Point, ShapeKind } from '../domain/shapes'
 import type { ElementMetadata } from '../../../shared/elementMetadata'
 import type { BoardGroup, BoardRelationship, BoardScene, BoardText, FramePreset, PencilStyle, TextStyle } from '../../../shared/boardScene'
 import { importBoardImage } from '../services/boardImages'
+import { observeConnectorStyle } from '../renderers/connectorStyle'
 
 const props = withDefaults(defineProps<{
   initialShapes?: BoardScene
@@ -79,6 +80,8 @@ const {
   relationships,
   contextElementId,
   connectElements,
+  setConnectorStyle,
+  disposeConnectors,
   getConnectionAnchors,
   reverseConnection,
   labelConnection,
@@ -161,6 +164,7 @@ const visibleConnectionDots = computed(() => connectionAnchors.value.flatMap(anc
 const pencil = useBoardPencil(pencilStyle, offset, zoom, addStroke)
 let stage: Konva.Stage | undefined
 let observer: ResizeObserver | undefined
+let stopConnectorStyle: (() => void) | undefined
 
 function focusCanvas() {
   host.value?.focus({ preventScroll: true })
@@ -636,6 +640,7 @@ onMounted(() => {
     doubleClickElement: id => openElementInspector('details', id),
   })
   attachViewport(content)
+  stopConnectorStyle = observeConnectorStyle(container, setConnectorStyle)
   pencil.attachPencil(content)
   stage = canvas
 
@@ -662,6 +667,8 @@ onUnmounted(() => {
   stopDrag()
   observer?.disconnect()
   cancelMarquee()
+  stopConnectorStyle?.()
+  disposeConnectors()
   stage?.destroy()
 })
 </script>

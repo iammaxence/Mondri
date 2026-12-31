@@ -1,5 +1,6 @@
 @mixin identity {
   --workspace-accent: var(--workspace-pigment-primary);
+  --connector-accent: var(--workspace-accent, var(--color-primary));
   --workspace-selection-background: var(--color-selection);
   --workspace-selection-foreground: var(--color-text-primary);
   --workspace-indicator-color: var(--color-text-secondary);
