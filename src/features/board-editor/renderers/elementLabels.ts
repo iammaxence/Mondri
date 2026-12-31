@@ -8,33 +8,47 @@ export function createElementLabels(
   scene: () => BoardScene,
   colors: Readonly<{ text: string; frame: string; outline: string }>,
 ) {
-  return new Konva.Shape({
-    name: 'element-labels',
-    listening: false,
-    sceneFunc(context) {
-      const unit = 1 / layer.scaleX()
-      context.save()
-      context.setAttr('font', `${14 * unit}px ${textFontFamily}`)
-      context.setAttr('textAlign', 'left')
-      context.setAttr('textBaseline', 'alphabetic')
+  function drawLabels(context: Konva.Context, hit: boolean) {
+    const unit = 1 / layer.scaleX()
+    const fontSize = 14 * unit
+    const outlineWidth = 3 * unit
+    context.save()
+    context.setAttr('font', `${fontSize}px ${textFontFamily}`)
+    context.setAttr('textAlign', 'left')
+    context.setAttr('textBaseline', 'alphabetic')
+    if (!hit) {
       context.setAttr('strokeStyle', colors.outline)
-      context.setAttr('lineWidth', 3 * unit)
+      context.setAttr('lineWidth', outlineWidth)
       context.setAttr('lineJoin', 'round')
+    }
 
-      for (const element of scene()) {
-        const node = nodes.get(element.id)
-        if (!element.name || !node?.visible()) {
-          continue
-        }
-
-        const bounds = node.getClientRect({ relativeTo: layer, skipShadow: true, skipStroke: element.kind !== 'stroke' })
-        const y = bounds.y - 6 * unit
-        context.setAttr('fillStyle', element.kind === 'frame' ? colors.frame : colors.text)
-        context.strokeText(element.name, bounds.x, y)
-        context.fillText(element.name, bounds.x, y)
+    for (const element of scene()) {
+      const node = nodes.get(element.id)
+      if (!element.name || !node?.visible() || (hit && !node.isListening())) {
+        continue
       }
 
-      context.restore()
-    },
+      const { x, y: top } = node.getClientRect({ relativeTo: layer, skipShadow: true, skipStroke: element.kind !== 'stroke' })
+      const y = top - 6 * unit
+      if (hit) {
+        // Konva resolves hit canvas colors to nodes, so label input targets its element.
+        const { width } = context.measureText(element.name)
+        const padding = outlineWidth / 2
+        context.setAttr('fillStyle', node.colorKey)
+        context.fillRect(x - padding, y - fontSize - padding, width + outlineWidth, fontSize + 4 * unit + outlineWidth)
+      } else {
+        context.setAttr('fillStyle', element.kind === 'frame' ? colors.frame : colors.text)
+        context.strokeText(element.name, x, y)
+        context.fillText(element.name, x, y)
+      }
+    }
+
+    context.restore()
+  }
+
+  return new Konva.Shape({
+    name: 'element-labels',
+    sceneFunc: context => drawLabels(context, false),
+    hitFunc: context => drawLabels(context, true),
   })
 }
