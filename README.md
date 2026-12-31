@@ -6,12 +6,25 @@ The current app supports named workspaces, multiple boards, a global finder, and
 
 ![Mondri whiteboard preview](./mondri-visual.png)
 
-## Planned features
+## Roadmap
 
-- Freehand drawing, shapes, images, and a shared library of reusable figures.
-- Named elements with custom fields and labeled connectors that follow elements as they move.
-- A downloadable LLM handoff with board previews, Markdown context, structured JSON, and referenced images.
-- Offline use in a local container with data stored on your machine.
+| Priority | Focus | Skill developed |
+| --- | --- | --- |
+| P0 | Semantic model for elements and relationships | Domain-Driven Design |
+| P0 | Context export for LLMs | AI Engineering |
+| P0 | CI and architecture checks | Engineering Excellence |
+| P1 | Board format versioning | Data Engineering |
+| P1 | Undo/redo and edit integrity | System Design |
+| P1 | Performance testing on large boards | Performance Engineering |
+| P2 | MCP server | AI Integration |
+| P2 | Change history | Data Modeling |
+| P3 | Real-time collaboration | Distributed Systems |
+
+The first milestone is a local export of one board for an LLM. The archive will contain a PNG preview, a `context.md` file, versioned JSON describing the board, and its referenced images.
+
+The semantic model builds on existing element types and metadata. In parallel, CI will run the test suites, lint, type checking, the production build, and checks for feature boundaries.
+
+Undo and redo already work in the editor. The P1 goal is to verify edit integrity after saving, reloading, and handling revision conflicts.
 
 ## Run in Docker with HTTPS
 
