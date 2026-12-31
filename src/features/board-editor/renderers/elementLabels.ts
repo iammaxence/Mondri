@@ -24,7 +24,7 @@ export function createElementLabels(
 
     for (const element of scene()) {
       const node = nodes.get(element.id)
-      if (!element.name || !node?.visible() || (hit && !node.isListening())) {
+      if (!element.name || element.showName === false || !node?.visible() || (hit && !node.isListening())) {
         continue
       }
 

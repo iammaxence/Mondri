@@ -7,7 +7,7 @@ import { defaultShapeStyle, isBoardShape, readShapeStyle, shapeRadiusPresets } f
 import BoardAppearanceSection from './BoardAppearanceSection.vue'
 
 const props = defineProps<{ element: BoardElement }>()
-const emit = defineEmits<{ close: []; shapeStyle: [style: ShapeStyle] }>()
+const emit = defineEmits<{ close: []; nameVisibility: [visible: boolean]; shapeStyle: [style: ShapeStyle] }>()
 const tab = defineModel<'details' | 'connections'>('tab', { required: true })
 const detailsOpened = ref(tab.value === 'details')
 const panel = useTemplateRef<HTMLElement>('panel')
@@ -91,6 +91,19 @@ defineExpose({ focus: () => panel.value?.focus({ preventScroll: true }) })
       v-show="tab === 'details'"
       class="inspector-body"
     >
+      <button
+        class="name-visibility"
+        type="button"
+        role="switch"
+        :aria-checked="element.showName !== false"
+        @click="emit('nameVisibility', element.showName === false)"
+      >
+        Show name on board
+        <span
+          class="name-visibility-track"
+          aria-hidden="true"
+        />
+      </button>
       <section
         v-if="shapeStyle"
         class="shape-appearance"
@@ -392,6 +405,45 @@ defineExpose({ focus: () => panel.value?.focus({ preventScroll: true }) })
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--space-4) var(--inspector-gutter) 0;
+}
+
+button.name-visibility {
+  --button-border: var(--color-border);
+  --button-surface: transparent;
+  --button-text: var(--color-text-primary);
+
+  justify-content: space-between;
+  inline-size: 100%;
+  margin-block-end: var(--space-4);
+  text-align: start;
+
+  &[aria-checked='true'] .name-visibility-track {
+    background: var(--color-primary-active);
+
+    &::before {
+      transform: translateX(var(--space-4));
+    }
+  }
+}
+
+.name-visibility-track {
+  flex: none;
+  inline-size: var(--size-control-sm);
+  block-size: var(--space-5);
+  padding: var(--space-1);
+  border-radius: var(--radius-round);
+  background: var(--color-border-control);
+  transition: background-color var(--duration-fast) var(--easing-standard);
+
+  &::before {
+    display: block;
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+    border-radius: var(--radius-round);
+    background: var(--color-surface-raised);
+    content: '';
+    transition: transform var(--duration-fast) var(--easing-standard);
+  }
 }
 
 .shape-appearance {

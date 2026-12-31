@@ -87,6 +87,7 @@ const {
   looseSelection,
   renameElement,
   saveElementDetails,
+  setElementNameVisibility,
   setShapeStyle,
   renameGroup,
   addSelectionToGroup,
@@ -798,6 +799,7 @@ onUnmounted(() => {
       :element="connectionElement"
       @close="closeElementInspector"
       @shape-style="setShapeStyle(connectionElement.id, $event)"
+      @name-visibility="setElementNameVisibility(connectionElement.id, $event)"
     >
       <template #details>
         <BoardElementMetadata

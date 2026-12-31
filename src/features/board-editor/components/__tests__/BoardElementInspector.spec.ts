@@ -13,11 +13,13 @@ function mountInspector() {
   const tab = ref<'details' | 'connections'>('details')
   const host = document.createElement('div')
   const onShapeStyle = vi.fn()
+  const element = ref(shape)
   const app = createApp({
     render: () => h(BoardElementInspector, {
-      element: shape,
+      element: element.value,
       tab: tab.value,
       onShapeStyle,
+      onNameVisibility: showName => { element.value = { ...element.value, showName } },
       'onUpdate:tab': value => { tab.value = value },
     }, {
       details: () => h('textarea'),
@@ -27,6 +29,30 @@ function mountInspector() {
   app.mount(host)
   return { host, onShapeStyle, cleanup: () => app.unmount() }
 }
+
+it('should switch between showing and hiding the canvas name when toggled', async () => {
+  // Given
+  const { host, cleanup } = mountInspector()
+  const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!
+  const initiallyShown = toggle.getAttribute('aria-checked')
+
+  try {
+    // When
+    toggle.click()
+    await nextTick()
+    const hidden = toggle.getAttribute('aria-checked')
+    toggle.click()
+    await nextTick()
+
+    // Then
+    expect(initiallyShown).toBe('true')
+    expect(hidden).toBe('false')
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(host.querySelector('h2')?.textContent?.trim()).toBe('Database')
+  } finally {
+    cleanup()
+  }
+})
 
 function appearanceToggle(host: HTMLElement, label: string) {
   const toggles = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Shape appearance"] button[aria-controls]')]

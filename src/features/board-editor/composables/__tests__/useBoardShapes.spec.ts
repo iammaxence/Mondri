@@ -466,7 +466,7 @@ describe('Board shape state', () => {
       id: 'heading', kind: 'text', x: 30, y: 60, width: 200, height: 45,
       text: 'Architecture', fontSize: 36, alignment: 'left',
     }
-    const { stage, layer, shapes, onEdit } = setupShapes([heading])
+    const { stage, layer, shapes, onEdit } = setupShapes([{ ...heading, showName: false }])
     const node = layer.findOne<Konva.Text>('#heading')!
     stage.fire('pointerdown', { target: node, evt: new PointerEvent('pointerdown') })
 
@@ -475,7 +475,7 @@ describe('Board shape state', () => {
       shapes.saveText({ ...heading, fontSize: 28, alignment: 'center' })
 
       // Then
-      const updated = { ...heading, name: 'Text 1', fontSize: 28, height: 35, alignment: 'center' }
+      const updated = { ...heading, name: 'Text 1', showName: false, fontSize: 28, height: 35, alignment: 'center' }
       expect(shapes.selectedText.value).toEqual(updated)
       expect(onEdit).toHaveBeenCalledExactlyOnceWith([updated], [], [])
       expect(node.align()).toBe('center')

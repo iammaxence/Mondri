@@ -306,7 +306,7 @@ test('should restore the frame preset and member reference when a board reloads'
     const scene = [
       { id: 'box', kind: 'rectangle', x: 10, y: 20, width: 40, height: 40, frameId: 'slide' },
       { id: 'detached', kind: 'rectangle', x: 50, y: 20, width: 40, height: 40, frameId: null },
-      { id: 'slide', kind: 'frame', preset: 'slide-wide', name: 'Opening', x: 0, y: 0, width: 1280, height: 720, background: '#c9e8ff' },
+      { id: 'slide', kind: 'frame', preset: 'slide-wide', name: 'Opening', showName: false, x: 0, y: 0, width: 1280, height: 720, background: '#c9e8ff' },
       { id: 'notes', kind: 'frame', preset: 'free', x: 1400, y: 0, width: 100, height: 100, background: null },
     ]
 

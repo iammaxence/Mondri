@@ -248,6 +248,15 @@ export function useBoardShapes(
     commit(next)
   }
 
+  function setElementNameVisibility(id: string, showName: boolean) {
+    const element = shapes.value.find(item => item.id === id)
+    if (!element || (element.showName !== false) === showName) {
+      return
+    }
+
+    commit(shapes.value.map(item => item === element ? { ...item, showName } : item))
+  }
+
   function setShapeStyle(id: string, style: ShapeStyle) {
     const shape = shapes.value.find(element => element.id === id)
     if (!shape || !isBoardShape(shape)) {
@@ -551,7 +560,10 @@ export function useBoardShapes(
 
     applyTextNode(node, text)
     const current = shapes.value.find(element => element.id === text.id)
-    const updated = { ...text, height: node.height(), name: current?.name, groupId: current?.groupId, frameId: current?.frameId }
+    const updated = {
+      ...text, height: node.height(), name: current?.name, showName: current?.showName,
+      groupId: current?.groupId, frameId: current?.frameId,
+    }
     const next = persisted
       ? shapes.value.map(element => element.id === text.id ? updated : element)
       : [...shapes.value, updated]
@@ -1015,6 +1027,7 @@ export function useBoardShapes(
     looseSelection,
     renameElement,
     saveElementDetails,
+    setElementNameVisibility,
     setShapeStyle,
     renameGroup,
     addSelectionToGroup,

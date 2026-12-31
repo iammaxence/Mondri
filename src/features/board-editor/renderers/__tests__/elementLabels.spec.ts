@@ -60,3 +60,35 @@ it('should target the element when hitting its name above a zoomed shape', () =>
     vi.restoreAllMocks()
   }
 })
+
+it('should omit the name from drawing and pointer hits when its visibility is disabled', () => {
+  // Given
+  stubKonvaDrawing()
+  const element: BoardShape = {
+    id: 'database', name: 'Database', showName: false, kind: 'rectangle', x: 45, y: 85, width: 40, height: 40,
+  }
+  const layer = new Konva.Layer()
+  const node = createShapeNode(element)
+  const labels = createElementLabels(layer, new Map([[element.id, node]]), () => [element], {
+    text: '#52525b', frame: '#244bff', outline: '#ffffff',
+  })
+  const context = {
+    save: vi.fn(), restore: vi.fn(), setAttr: vi.fn(),
+    strokeText: vi.fn(), fillText: vi.fn(), fillRect: vi.fn(), measureText: vi.fn(() => ({ width: 30 })),
+  }
+  layer.add(node, labels)
+
+  try {
+    // When
+    labels.sceneFunc()(context as unknown as Konva.Context, labels)
+    labels.hitFunc()(context as unknown as Konva.Context, labels)
+
+    // Then
+    expect(context.strokeText).not.toHaveBeenCalled()
+    expect(context.fillText).not.toHaveBeenCalled()
+    expect(context.fillRect).not.toHaveBeenCalled()
+  } finally {
+    layer.destroy()
+    vi.restoreAllMocks()
+  }
+})

@@ -101,12 +101,15 @@ function sceneFrom(value, imageExists, drawingOnly = false) {
       throw new RequestError(400, 'Invalid element in board scene.')
     }
     ids.add(shape.id)
-    const { rotation, groupId, frameId, name, metadata } = shape
+    const { rotation, groupId, frameId, name, showName, metadata } = shape
     if (drawingOnly && (shape.kind === 'frame' || shape.kind === 'fused' || groupId !== undefined || frameId !== undefined)) {
       throw new RequestError(400, 'Invalid drawing in fused element.')
     }
     if (rotation !== undefined && !finite(rotation)) {
       throw new RequestError(400, 'Invalid element rotation.')
+    }
+    if (showName !== undefined && typeof showName !== 'boolean') {
+      throw new RequestError(400, 'Invalid element name visibility.')
     }
     if (groupId !== undefined && (typeof groupId !== 'string' || !groupId.trim() || groupId.length > 120)) {
       throw new RequestError(400, 'Invalid element group.')
@@ -116,6 +119,7 @@ function sceneFrom(value, imageExists, drawingOnly = false) {
     }
     const placement = {
       ...(name === undefined ? {} : { name: nameFrom(name) }),
+      ...(showName === undefined ? {} : { showName }),
       ...(metadata === undefined ? {} : { metadata: metadataFrom(metadata) }),
       ...(rotation === undefined ? {} : { rotation }),
       ...(groupId === undefined ? {} : { groupId }),
