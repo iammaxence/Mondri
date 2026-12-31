@@ -1,4 +1,74 @@
-import type { BoardRelationship, ShapeBounds } from '../../../shared/boardScene'
+import type { BoardRelationship, ConnectionSide, Point, ShapeBounds } from '../../../shared/boardScene'
+
+export const connectionSides = ['top', 'right', 'bottom', 'left'] as const satisfies readonly ConnectionSide[]
+
+export const connectionDirections: Readonly<Record<ConnectionSide, Point>> = {
+  top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 },
+}
+
+export type ConnectionAnchor = Readonly<{ point: Point; direction: Point }>
+
+function outwardLead({ point, direction }: ConnectionAnchor, bounds: ShapeBounds, gap: number): Point {
+  const horizontal = direction.x === 0 ? Infinity
+    : ((direction.x > 0 ? bounds.x + bounds.width : bounds.x) - point.x) / direction.x
+  const vertical = direction.y === 0 ? Infinity
+    : ((direction.y > 0 ? bounds.y + bounds.height : bounds.y) - point.y) / direction.y
+  const length = Math.max(0, Math.min(horizontal, vertical)) + gap
+  return { x: point.x + length * direction.x, y: point.y + length * direction.y }
+}
+
+function axisInterval(start: number, end: number, min: number, max: number): [number, number] {
+  if (start === end) {
+    return start > min && start < max ? [-Infinity, Infinity] : [Infinity, -Infinity]
+  }
+  const a = (min - start) / (end - start)
+  const b = (max - start) / (end - start)
+  return [Math.min(a, b), Math.max(a, b)]
+}
+
+function crossesBounds(start: Point, end: Point, bounds: ShapeBounds) {
+  const [left, right] = axisInterval(start.x, end.x, bounds.x, bounds.x + bounds.width)
+  const [top, bottom] = axisInterval(start.y, end.y, bounds.y, bounds.y + bounds.height)
+  return Math.max(0, left, top) < Math.min(1, right, bottom)
+}
+
+export function anchoredConnectorPoints(
+  from: ConnectionAnchor, to: ConnectionAnchor, fromBounds: ShapeBounds, toBounds: ShapeBounds, gap: number,
+): number[] {
+  const start = outwardLead(from, fromBounds, gap)
+  const end = outwardLead(to, toBounds, gap)
+  const left = Math.min(fromBounds.x, toBounds.x) - gap
+  const top = Math.min(fromBounds.y, toBounds.y) - gap
+  const right = Math.max(fromBounds.x + fromBounds.width, toBounds.x + toBounds.width) + gap
+  const bottom = Math.max(fromBounds.y + fromBounds.height, toBounds.y + toBounds.height) + gap
+  const lanes = [
+    [],
+    [{ x: start.x, y: end.y }],
+    [{ x: end.x, y: start.y }],
+    ...[left, right].map(x => [{ x, y: start.y }, { x, y: end.y }]),
+    ...[top, bottom].map(y => [{ x: start.x, y }, { x: end.x, y }]),
+  ]
+  let shortest: Point[] = [start, end]
+  let distance = Infinity
+  for (const bends of lanes) {
+    const path = [start, ...bends, end]
+    let length = 0
+    for (let index = 1; index < path.length; index++) {
+      const previous = path[index - 1]!
+      const point = path[index]!
+      if (crossesBounds(previous, point, fromBounds) || crossesBounds(previous, point, toBounds)) {
+        length = Infinity
+        break
+      }
+      length += Math.hypot(point.x - previous.x, point.y - previous.y)
+    }
+    if (length < distance) {
+      shortest = path
+      distance = length
+    }
+  }
+  return [from.point, ...shortest, to.point].flatMap(({ x, y }) => [x, y])
+}
 
 export function relationshipError(
   relationships: readonly BoardRelationship[],

@@ -1,27 +1,26 @@
 import { computed, ref, watch } from 'vue'
 import type { Ref } from 'vue'
-import type { BoardScene } from '../../../shared/boardScene'
+import type { BoardScene, ConnectionSide, ConnectionSides } from '../../../shared/boardScene'
 
 type Options = {
   active: Ref<boolean>
   scene: Readonly<Ref<BoardScene>>
-  connectElements: (from: string, to: string) => string | undefined
+  connectElements: (from: string, to: string, sides?: ConnectionSides) => string | undefined
   reverseConnection: (id: string) => string | undefined
-  highlightSource: (id?: string) => void
 }
 
-export function useBoardConnections({ active, scene, connectElements, reverseConnection, highlightSource }: Options) {
-  const sourceId = ref<string>()
+export function useBoardConnections({ active, scene, connectElements, reverseConnection }: Options) {
+  const source = ref<{ id: string; side: ConnectionSide }>()
   const inspectorId = ref<string>()
   const connectionMessage = ref('')
   const byId = computed(() => new Map(scene.value.map(element => [element.id, element])))
-  const sourceElement = computed(() => sourceId.value ? byId.value.get(sourceId.value) : undefined)
+  const sourceElement = computed(() => source.value ? byId.value.get(source.value.id) : undefined)
   const connectionElement = computed(() => inspectorId.value ? byId.value.get(inspectorId.value) : undefined)
 
   watch(sourceElement, (element) => {
-    if (!element && sourceId.value) {
-      sourceId.value = undefined
-      highlightSource()
+    if (!element) {
+      source.value = undefined
+      connectionMessage.value = ''
     }
   })
   watch(connectionElement, (element) => {
@@ -48,28 +47,34 @@ export function useBoardConnections({ active, scene, connectElements, reverseCon
 
   function startConnecting() {
     closeInspector()
+    source.value = undefined
     active.value = true
   }
 
   function leaveConnect() {
     if (active.value) {
       active.value = false
-      sourceId.value = undefined
+      source.value = undefined
       connectionMessage.value = ''
-      highlightSource()
     }
   }
 
-  function pickConnectionEndpoint(id: string) {
+  function pickConnectionEndpoint(id: string, side: ConnectionSide) {
     if (!byId.value.has(id)) {
       return
     }
 
-    const source = sourceId.value
-    connectionMessage.value = source ? connectElements(source, id) ?? '' : ''
-    if (!connectionMessage.value) {
-      sourceId.value = id
-      highlightSource(id)
+    const current = source.value
+    if (!current || current.id === id) {
+      source.value = { id, side }
+      connectionMessage.value = ''
+      return
+    }
+
+    const error = connectElements(current.id, id, { fromSide: current.side, toSide: side })
+    connectionMessage.value = error ?? ''
+    if (!error) {
+      source.value = undefined
     }
   }
 
@@ -82,7 +87,7 @@ export function useBoardConnections({ active, scene, connectElements, reverseCon
   }
 
   return {
-    connectionElement, sourceElement, connectionMessage, openInspector, closeInspector, inspectIfOpen,
+    connectionElement, source, sourceElement, connectionMessage, openInspector, closeInspector, inspectIfOpen,
     startConnecting, leaveConnect, pickConnectionEndpoint, connectFromPanel, reverseFromPanel,
   }
 }

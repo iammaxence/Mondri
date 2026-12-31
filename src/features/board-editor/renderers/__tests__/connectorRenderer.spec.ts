@@ -20,7 +20,7 @@ function setupRenderer() {
     stage.destroy()
     vi.restoreAllMocks()
   })
-  return { layer, to, sync }
+  return { layer, from, to, sync }
 }
 
 it('should update the same arrow when an endpoint moves', () => {
@@ -36,6 +36,25 @@ it('should update the same arrow when an endpoint moves', () => {
   // Then
   expect(layer.findOne('.ordered-connector')).toBe(arrow)
   expect(arrow.points()).toEqual([50, 30, 120, 80])
+})
+
+it('should follow the chosen edges when attached elements rotate or resize', () => {
+  // Given
+  const { layer, from, to, sync } = setupRenderer()
+  const connections = [{ ...forward, fromSide: 'top', toSide: 'left' }] as const
+  layer.setAttrs({ x: 80, y: 120, scaleX: 2, scaleY: 2 })
+  sync(connections, 0)
+  const arrow = layer.findOne<Konva.Arrow>('.ordered-connector')!
+
+  // When
+  from.rotation(90)
+  to.setAttrs({ y: 60, height: 80 })
+  sync(connections, 0)
+
+  // Then
+  expect(arrow.points()[0]).toBeCloseTo(10)
+  expect(arrow.points()[1]).toBeCloseTo(30)
+  expect(arrow.points().slice(-2)).toEqual([120, 100])
 })
 
 it('should use separate paths when the same endpoints connect in both directions', () => {

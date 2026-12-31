@@ -63,7 +63,10 @@ export type BoardScene = readonly BoardElement[]
 
 export type BoardGroup = Readonly<{ id: string; name: string }>
 
-export type BoardRelationship = Readonly<{
+export type ConnectionSide = 'top' | 'right' | 'bottom' | 'left'
+export type ConnectionSides = Readonly<{ fromSide?: ConnectionSide; toSide?: ConnectionSide }>
+
+export type BoardRelationship = ConnectionSides & Readonly<{
   id: string
   kind: 'precedes'
   fromElementId: string

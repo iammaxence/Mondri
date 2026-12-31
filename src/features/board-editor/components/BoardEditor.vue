@@ -79,6 +79,7 @@ const {
   relationships,
   contextElementId,
   connectElements,
+  getConnectionAnchors,
   reverseConnection,
   labelConnection,
   removeConnection,
@@ -140,20 +141,23 @@ const {
   textDraft, textValue, textOverflow, toolbarTextStyle, openText, startText, finishText,
 } = useBoardText({ active: isText, style: textStyle, selectedText, saveText, setTextVisible })
 const {
-  connectionElement, sourceElement, connectionMessage, openInspector, closeInspector, inspectIfOpen, startConnecting,
+  connectionElement, source, sourceElement, connectionMessage, openInspector, closeInspector, inspectIfOpen, startConnecting,
   leaveConnect, pickConnectionEndpoint, connectFromPanel, reverseFromPanel,
 } = useBoardConnections({
   active: isConnecting,
   scene,
   connectElements,
   reverseConnection,
-  highlightSource(id) {
-    const color = id && host.value
-      ? getComputedStyle(host.value).getPropertyValue('--color-selection-outline').trim() || '#244bff'
-      : 'transparent'
-    previewStackingTarget(id ? [id] : [], [color, color])
-  },
 })
+const connectionAnchors = computed(() => isConnecting.value ? getConnectionAnchors() : [])
+const visibleConnectionDots = computed(() => connectionAnchors.value.flatMap(anchor => {
+  const { point, direction } = anchor
+  const dotOffset = 8
+  const x = point.x * zoom.value + offset.value.x + direction.x * dotOffset
+  const y = point.y * zoom.value + offset.value.y + direction.y * dotOffset
+  return x >= 0 && x <= viewportSize.value.width && y >= 0 && y <= viewportSize.value.height
+    ? [{ ...anchor, x, y }] : []
+}))
 const pencil = useBoardPencil(pencilStyle, offset, zoom, addStroke)
 let stage: Konva.Stage | undefined
 let observer: ResizeObserver | undefined
@@ -202,8 +206,7 @@ function chooseConnect() {
 
 const inspectorTab = ref<'details' | 'connections'>('details')
 
-function openElementInspector(tab: 'details' | 'connections') {
-  const id = contextElementId.value
+function openElementInspector(tab: 'details' | 'connections', id = contextElementId.value) {
   closeShapeMenu()
   if (id) {
     inspectorTab.value = tab
@@ -229,20 +232,13 @@ function revealConnection(id: string) {
 }
 
 function handleBoardClick(event: MouseEvent) {
-  if (event.button !== 0 || !host.value || (!isConnecting.value && (!isText.value || textDraft.value))) {
+  if (event.button !== 0 || !host.value || !isText.value || textDraft.value) {
     return
   }
 
   const { left, top } = host.value.getBoundingClientRect()
   const position = { x: event.clientX - left, y: event.clientY - top }
   const id = stage?.getIntersection(position)?.id()
-  if (isConnecting.value) {
-    if (id) {
-      pickConnectionEndpoint(id)
-    }
-    return
-  }
-
   const existing = scene.value.find(item => item.id === id)
   if (existing?.kind === 'text') {
     openTextEditor(existing)
@@ -636,8 +632,8 @@ onMounted(() => {
     selectionColor: styles.getPropertyValue('--color-selection-outline').trim() || undefined,
     labelColor: styles.getPropertyValue('--color-text-secondary').trim() || undefined,
     labelOutline: styles.getPropertyValue('--color-canvas').trim() || undefined,
-    editText: openTextEditor,
     clickElement: inspectIfOpen,
+    doubleClickElement: id => openElementInspector('details', id),
   })
   attachViewport(content)
   pencil.attachPencil(content)
@@ -694,6 +690,25 @@ onUnmounted(() => {
         @wheel="handleScroll"
         @keydown="handleCanvasKeydown"
       />
+      <div
+        v-if="isConnecting"
+        class="connection-dots"
+        role="group"
+        aria-label="Connection points"
+        @wheel="handleScroll"
+        @keydown.esc="handleCanvasKeydown"
+      >
+        <button
+          v-for="dot in visibleConnectionDots"
+          :key="dot.id + ':' + dot.side"
+          class="connection-dot"
+          type="button"
+          :aria-label="`${dot.name}, ${dot.side} connection point`"
+          :aria-pressed="source?.id === dot.id && source.side === dot.side"
+          :style="{ left: `${dot.x}px`, top: `${dot.y}px` }"
+          @click="pickConnectionEndpoint(dot.id, dot.side)"
+        />
+      </div>
       <BoardTextInput
         v-if="textDraft"
         :key="textDraft.id"
@@ -718,7 +733,7 @@ onUnmounted(() => {
         class="frame-text-status"
         role="status"
       >
-        {{ connectionMessage || (sourceElement ? sourceElement.name + ' → Click the next element' : 'Click the first element') }}
+        {{ connectionMessage || (sourceElement ? sourceElement.name + ' → Choose a destination dot' : 'Choose a starting dot') }}
       </p>
       <p
         v-if="textOverflow || fusionMessage || imageMessage || imageImporting"
@@ -891,6 +906,45 @@ onUnmounted(() => {
   inline-size: 100%;
   block-size: 100%;
   overflow: hidden;
+}
+
+.connection-dots {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-canvas);
+  pointer-events: none;
+}
+
+.connection-dot {
+  @include abstracts.focus-ring;
+
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inline-size: var(--size-target-min);
+  block-size: var(--size-target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  transform: translate(-50%, -50%);
+  cursor: crosshair;
+  pointer-events: auto;
+
+  &::before {
+    inline-size: var(--space-3);
+    block-size: var(--space-3);
+    border: var(--border-width) solid var(--color-selection-outline);
+    border-radius: var(--radius-round);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-subtle);
+    content: '';
+  }
+
+  &:hover::before, &[aria-pressed='true']::before {
+    background: var(--color-selection-outline);
+    box-shadow: 0 0 0 var(--focus-width) var(--color-surface-raised);
+  }
 }
 
 .board-canvas {

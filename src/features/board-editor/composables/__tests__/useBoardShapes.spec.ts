@@ -11,13 +11,13 @@ const rectangle: BoardShape = { id: 'rect', kind: 'rectangle', x: 15, y: 20, wid
 
 afterEach(() => vi.restoreAllMocks())
 
-function setupShapes(scene: BoardScene = [], clickElement: (id: string) => void = vi.fn()) {
+function setupShapes(scene: BoardScene = [], clickElement: (id: string) => void = vi.fn(), doubleClickElement?: (id: string) => void) {
   stubKonvaDrawing()
   const stage = new Konva.Stage({ container: document.createElement('div'), width: 500, height: 400 })
   const editingBlocked = ref(false)
   const onEdit = vi.fn()
   const shapes = useBoardShapes(scene, editingBlocked, onEdit)
-  const layer = shapes.attachShapes(stage, { clickElement })
+  const layer = shapes.attachShapes(stage, { clickElement, doubleClickElement })
   return { stage, layer, shapes, onEdit, editingBlocked }
 }
 
@@ -59,7 +59,7 @@ describe('Board shape state', () => {
     const other: BoardShape = { ...rectangle, id: 'other', x: 200, background: '#2a3050' }
     const scene = ref([rectangle, other])
     const inspector = useBoardConnections({
-      active: ref(false), scene, connectElements: vi.fn(), reverseConnection: vi.fn(), highlightSource: vi.fn(),
+      active: ref(false), scene, connectElements: vi.fn(), reverseConnection: vi.fn(),
     })
     inspector.openInspector(rectangle.id)
     const { stage, layer } = setupShapes(scene.value, inspector.inspectIfOpen)
@@ -74,6 +74,36 @@ describe('Board shape state', () => {
 
       // Then
       expect(inspector.connectionElement.value).toEqual(other)
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it.each([
+    rectangle,
+    { id: 'notes', kind: 'text', x: 15, y: 20, width: 144, height: 24, text: 'Notes', fontSize: 16, alignment: 'left' } as const,
+  ])('should open the inspector when a $kind is double-clicked', (element) => {
+    // Given
+    const scene = ref([element])
+    const inspector = useBoardConnections({
+      active: ref(false), scene, connectElements: vi.fn(), reverseConnection: vi.fn(),
+    })
+    const { stage, layer } = setupShapes(scene.value, inspector.inspectIfOpen, inspector.openInspector)
+    const content = stage.getContent()
+    vi.spyOn(stage, 'getIntersection').mockReturnValue(layer.findOne<Konva.Shape>(`#${element.id}`)!)
+    const point = { bubbles: true, clientX: 24, clientY: 28 }
+
+    try {
+      // When
+      content.dispatchEvent(new PointerEvent('pointerdown', point))
+      content.dispatchEvent(new PointerEvent('pointerup', point))
+      const afterSingleClick = inspector.connectionElement.value
+      content.dispatchEvent(new PointerEvent('pointerdown', point))
+      content.dispatchEvent(new PointerEvent('pointerup', point))
+
+      // Then
+      expect(afterSingleClick).toBeUndefined()
+      expect(inspector.connectionElement.value).toEqual(element)
     } finally {
       stage.destroy()
     }
@@ -512,32 +542,54 @@ describe('Board shape state', () => {
 })
 
 describe('Ordered connections', () => {
-  it('should draw two distinct arrows when the Connect tool returns to the first element', () => {
+  it('should attach each arrow to the selected sides when connecting in both directions', () => {
     // Given
     const { shapes, stage, layer } = setupShapes([rectangle, { ...rectangle, id: 'target', x: 240 }])
     const connections = useBoardConnections({
       active: ref(false), scene: shapes.scene, connectElements: shapes.connectElements,
-      reverseConnection: shapes.reverseConnection, highlightSource: vi.fn(),
+      reverseConnection: shapes.reverseConnection,
     })
     connections.startConnecting()
 
     try {
       // When
-      connections.pickConnectionEndpoint('rect')
-      connections.pickConnectionEndpoint('target')
-      connections.pickConnectionEndpoint('rect')
+      connections.pickConnectionEndpoint('rect', 'right')
+      connections.pickConnectionEndpoint('target', 'bottom')
+      connections.pickConnectionEndpoint('target', 'top')
+      connections.pickConnectionEndpoint('rect', 'left')
 
       // Then
       expect(connections.connectionMessage.value).toBe('')
       expect(shapes.relationships.value).toMatchObject([
-        { fromElementId: 'rect', toElementId: 'target' },
-        { fromElementId: 'target', toElementId: 'rect' },
+        { fromElementId: 'rect', toElementId: 'target', fromSide: 'right', toSide: 'bottom' },
+        { fromElementId: 'target', toElementId: 'rect', fromSide: 'top', toSide: 'left' },
       ])
       const points = layer.find<Konva.Arrow>('.ordered-connector').map(arrow => arrow.points())
       expect(points).toHaveLength(2)
       const [there, back] = points
-      expect([there![0], there![2]]).toEqual([back![2], back![0]])
-      expect(there![1]).not.toBe(back![1])
+      expect(there!.slice(0, 2)).toEqual([159, 68])
+      expect(there!.slice(-2)).toEqual([312, 116])
+      expect(back!.slice(0, 2)).toEqual([312, 20])
+      expect(back!.slice(-2)).toEqual([15, 68])
+    } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should swap the attachment sides when a connection is reversed', () => {
+    // Given
+    const { shapes, stage } = setupShapes([rectangle, { ...rectangle, id: 'target', x: 240 }])
+    shapes.connectElements('rect', 'target', { fromSide: 'right', toSide: 'bottom' })
+    const connection = shapes.relationships.value[0]!
+
+    try {
+      // When
+      shapes.reverseConnection(connection.id)
+
+      // Then
+      expect(shapes.relationships.value).toEqual([
+        { ...connection, fromElementId: 'target', toElementId: 'rect', fromSide: 'bottom', toSide: 'right' },
+      ])
     } finally {
       stage.destroy()
     }

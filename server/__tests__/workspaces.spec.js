@@ -382,7 +382,7 @@ test('should preserve reciprocal and longer loops when a board is saved and relo
     const path = '/boards/' + workspace.boards[0].id
     const scene = ['ui', 'api', 'db'].map(id => ({ id, kind: 'rectangle', x: 0, y: 0, width: 96, height: 96 }))
     const relationships = [
-      { id: 'first', kind: 'precedes', fromElementId: 'ui', toElementId: 'api', label: 'Calls' },
+      { id: 'first', kind: 'precedes', fromElementId: 'ui', toElementId: 'api', fromSide: 'right', toSide: 'bottom', label: 'Calls' },
       { id: 'second', kind: 'precedes', fromElementId: 'api', toElementId: 'db' },
       { id: 'return', kind: 'precedes', fromElementId: 'api', toElementId: 'ui' },
       { id: 'feedback', kind: 'precedes', fromElementId: 'db', toElementId: 'ui' },

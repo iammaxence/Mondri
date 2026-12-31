@@ -1,8 +1,15 @@
 import Konva from 'konva'
-import type { BoardRelationship } from '../../../shared/boardScene'
-import { connectorPoints } from '../domain/boardRelationships'
+import type { BoardRelationship, ConnectionSide, ShapeBounds } from '../../../shared/boardScene'
+import { anchoredConnectorPoints, connectorPoints } from '../domain/boardRelationships'
+import { readConnectionAnchor } from './connectionAnchors'
 
 type ConnectorDrawing = { arrow: Konva.Arrow; label: Konva.Text }
+
+function automaticSide(bounds: ShapeBounds, x: number, y: number): ConnectionSide {
+  return y === bounds.y ? 'top'
+    : y === bounds.y + bounds.height ? 'bottom'
+    : x === bounds.x ? 'left' : 'right'
+}
 
 function indexTargets(relationships: readonly BoardRelationship[]) {
   const targetsBySource = new Map<string, Set<string>>()
@@ -81,7 +88,17 @@ export function attachConnectors(layer: Konva.Layer, nodes: ReadonlyMap<string, 
     const options = { relativeTo: layer, skipShadow: true }
     const hasReturn = targetsBySource.get(toElementId)?.has(fromElementId)
     const pairedDetour = hasReturn ? (fromElementId < toElementId ? 'above' : 'below') : undefined
-    const points = connectorPoints(source.getClientRect(options), target.getClientRect(options), 18 * unit, pairedDetour)
+    const from = source.getClientRect(options)
+    const to = target.getClientRect(options)
+    const gap = 18 * unit
+    const automatic = connectorPoints(from, to, gap, pairedDetour)
+    const points = edge.fromSide || edge.toSide
+      ? anchoredConnectorPoints(
+        readConnectionAnchor(source, layer, edge.fromSide ?? automaticSide(from, automatic[0]!, automatic[1]!)),
+        readConnectionAnchor(target, layer, edge.toSide ?? automaticSide(to, automatic.at(-2)!, automatic.at(-1)!)),
+        from, to, gap,
+      )
+      : automatic
     const { arrow, label } = getDrawing(edge.id, parent)
     arrow.setAttrs({ points, strokeWidth: 2 * unit, pointerLength: 9 * unit, pointerWidth: 8 * unit })
     updateLabel(label, edge.label, points, unit)

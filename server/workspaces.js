@@ -226,11 +226,13 @@ function relationshipsFrom(value, elements) {
   const elementIds = new Set(elements.map(element => element.id))
   const ids = new Set()
   const outgoing = new Map()
+  const sides = new Set(['top', 'right', 'bottom', 'left'])
   return value.map(edge => {
-    const { id, kind, fromElementId, toElementId, label } = edge ?? {}
+    const { id, kind, fromElementId, toElementId, fromSide, toSide, label } = edge ?? {}
     if (
       typeof id !== 'string' || !id.trim() || ids.has(id) || kind !== 'precedes' ||
       !elementIds.has(fromElementId) || !elementIds.has(toElementId) || fromElementId === toElementId ||
+      (fromSide !== undefined && !sides.has(fromSide)) || (toSide !== undefined && !sides.has(toSide)) ||
       (label !== undefined && (typeof label !== 'string' || label.length > 120))
     ) {
       throw new RequestError(400, 'Invalid board relationship.')
@@ -242,7 +244,12 @@ function relationshipsFrom(value, elements) {
     ids.add(id)
     targets.add(toElementId)
     outgoing.set(fromElementId, targets)
-    return { id, kind, fromElementId, toElementId, ...(label?.trim() ? { label: label.trim() } : {}) }
+    return {
+      id, kind, fromElementId, toElementId,
+      ...(fromSide === undefined ? {} : { fromSide }),
+      ...(toSide === undefined ? {} : { toSide }),
+      ...(label?.trim() ? { label: label.trim() } : {}),
+    }
   })
 }
 

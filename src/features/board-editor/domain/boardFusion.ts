@@ -65,7 +65,12 @@ export function fuseGroup(
     if (from === to || nextLinks.some(link => link.fromElementId === from && link.toElementId === to)) {
       continue
     }
-    const link = { ...edge, fromElementId: from, toElementId: to }
+    const { fromSide, toSide, ...details } = edge
+    const link = {
+      ...details, fromElementId: from, toElementId: to,
+      ...(from === edge.fromElementId && fromSide ? { fromSide } : {}),
+      ...(to === edge.toElementId && toSide ? { toSide } : {}),
+    }
     nextLinks.push(link)
     byId.set(edge.id, link)
   }

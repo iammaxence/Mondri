@@ -13,14 +13,15 @@ import { emptyBoardHistory, recordBoardEdit, stepBoardHistory } from '../domain/
 import type { BoardHistory } from '../domain/boardHistory'
 import { createShape, isBoardShape, minimumShapeSize, readShapeStyle } from '../domain/shapes'
 import type { Point, ShapeBounds, ShapeKind } from '../domain/shapes'
-import type { BoardElement, BoardGroup, BoardImage, BoardRelationship, BoardScene, BoardStroke, BoardText, FramePreset, ShapeStyle } from '../../../shared/boardScene'
+import type { BoardElement, BoardGroup, BoardImage, BoardRelationship, BoardScene, BoardStroke, BoardText, ConnectionSides, FramePreset, ShapeStyle } from '../../../shared/boardScene'
 import { assignFrames, frameDragLimits, frameEditFits, setFrameLinks } from '../domain/boardFrames'
 import { attachConnectors } from '../renderers/connectorRenderer'
 import { createElementLabels } from '../renderers/elementLabels'
 import { FusedNode } from '../renderers/fusedRenderer'
 import { createImageNode } from '../renderers/imageRenderer'
 import { fuseGroup } from '../domain/boardFusion'
-import { relationshipError } from '../domain/boardRelationships'
+import { connectionSides, relationshipError } from '../domain/boardRelationships'
+import { readConnectionAnchor } from '../renderers/connectionAnchors'
 import { useBoardFrames } from './useBoardFrames'
 import { duplicateElements, elementsToDuplicate } from '../domain/boardDuplication'
 
@@ -435,7 +436,21 @@ export function useBoardShapes(
     commit(next, groups.value, relationships.value.filter(edge => !ids.has(edge.fromElementId) && !ids.has(edge.toElementId)))
   }
 
-  function connectElements(from: string, to: string) {
+  function getConnectionAnchors() {
+    const layer = contentLayer
+    if (!layer) {
+      return []
+    }
+
+    return shapes.value.flatMap(element => {
+      const node = nodes.get(element.id)
+      return node?.visible() ? connectionSides.map(side => ({
+        id: element.id, name: element.name, side, ...readConnectionAnchor(node, layer, side),
+      })) : []
+    })
+  }
+
+  function connectElements(from: string, to: string, sides: ConnectionSides = {}) {
     if (!shapes.value.some(element => element.id === from) || !shapes.value.some(element => element.id === to)) {
       return 'That element is no longer on the board.'
     }
@@ -444,7 +459,7 @@ export function useBoardShapes(
       return error
     }
     commit(shapes.value, groups.value, [...relationships.value, {
-      id: crypto.randomUUID(), kind: 'precedes', fromElementId: from, toElementId: to,
+      id: crypto.randomUUID(), kind: 'precedes', fromElementId: from, toElementId: to, ...sides,
     }])
   }
 
@@ -457,8 +472,13 @@ export function useBoardShapes(
     if (error) {
       return error
     }
-    commit(shapes.value, groups.value, relationships.value.map(item => item === edge
-      ? { ...edge, fromElementId: edge.toElementId, toElementId: edge.fromElementId } : item))
+    const { fromElementId, toElementId, fromSide, toSide, ...details } = edge
+    const reversed = {
+      ...details, fromElementId: toElementId, toElementId: fromElementId,
+      ...(toSide ? { fromSide: toSide } : {}),
+      ...(fromSide ? { toSide: fromSide } : {}),
+    }
+    commit(shapes.value, groups.value, relationships.value.map(item => item === edge ? reversed : item))
   }
 
   function labelConnection(id: string, value: string) {
@@ -578,13 +598,13 @@ export function useBoardShapes(
   }
 
   function attachShapes(canvas: Konva.Stage, {
-    selectionColor = '#244bff', labelColor = '#52525b', labelOutline = '#ffffff', editText, clickElement,
+    selectionColor = '#244bff', labelColor = '#52525b', labelOutline = '#ffffff', clickElement, doubleClickElement,
   }: {
     selectionColor?: string
     labelColor?: string
     labelOutline?: string
-    editText?: (text: BoardText) => void
     clickElement?: (id: string) => void
+    doubleClickElement?: (id: string) => void
   } = {}) {
     const layer = new Konva.Layer()
     canvas.add(layer)
@@ -859,14 +879,14 @@ export function useBoardShapes(
       }
     })
 
-    canvas.on('dblclick dbltap', (event) => {
-      if (shapeEditingBlocked.value || isPlacingShape.value || isPlacingFrame.value) {
+    canvas.on('pointerdblclick', (event) => {
+      if (shapeEditingBlocked.value || isPlacingShape.value || isPlacingFrame.value || event.evt.button !== 0 || event.evt.shiftKey) {
         return
       }
 
-      const element = shapes.value.find(item => item.id === event.target.id())
-      if (element?.kind === 'text') {
-        editText?.(element)
+      const id = event.target.id()
+      if (nodes.has(id)) {
+        doubleClickElement?.(id)
       }
     })
 
@@ -1019,6 +1039,7 @@ export function useBoardShapes(
     relationships: computed(() => relationships.value),
     contextElementId,
     connectElements,
+    getConnectionAnchors,
     reverseConnection,
     labelConnection,
     removeConnection,
