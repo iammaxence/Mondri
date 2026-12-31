@@ -1,8 +1,10 @@
-import { request } from '../../../shared/localApi'
+import { z } from 'zod'
+import { requestValidated } from '../../../shared/localApi'
 
 export const boardImageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'image/bmp']
 const maxImageSize = 20 * 1024 * 1024
 const imagesPath = '/board-images'
+const imageUploadResponse = z.looseObject({ id: z.string().min(1) })
 
 export function boardImageUrl(assetId: string) {
   return '/api' + imagesPath + '/' + encodeURIComponent(assetId)
@@ -27,6 +29,6 @@ export async function importBoardImage(file: File, signal: AbortSignal) {
     URL.revokeObjectURL(url)
   }
   signal.throwIfAborted()
-  const { id } = await request<{ id: string }>(imagesPath, 'POST', file, signal)
+  const { id } = await requestValidated(imagesPath, imageUploadResponse, 'Mondri received an invalid image ID from local storage.', 'POST', file, signal)
   return { assetId: id, width: image.naturalWidth, height: image.naturalHeight }
 }

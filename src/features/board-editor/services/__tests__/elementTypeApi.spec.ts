@@ -4,6 +4,20 @@ import { elementTypeApi } from '../elementTypeApi'
 afterEach(() => vi.unstubAllGlobals())
 
 it.each([
+  { run: () => elementTypeApi.list(), response: [{ id: 'db', name: 'Database', fields: [{ id: 'size', name: 'Size', kind: 'integer' }] }] },
+  { run: () => elementTypeApi.save({ name: 'Database', fields: [] }), response: { name: 'Database', fields: [] } },
+])('should reject the response when element type data is invalid', async ({ run, response }) => {
+  // Given
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(response)))
+
+  // When
+  const result = run()
+
+  // Then
+  await expect(result).rejects.toThrow('invalid element type data')
+})
+
+it.each([
   { id: undefined, path: '/api/element-types', method: 'POST' },
   { id: 'db', path: '/api/element-types/db', method: 'PUT' },
 ])('should send a $method request when saving an element type', async ({ id, path, method }) => {

@@ -21,6 +21,17 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
+    files: ['src/**/domain/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['vue', 'vue/**', '@vue/**', 'konva', 'konva/**', '**/*.vue'],
+          message: 'Keep Vue and Konva at the UI boundary.',
+        }],
+      }],
+    },
+  },
+  {
     files: ['eslint.config.js', 'vite.config.ts', 'server/**/*.js'],
     languageOptions: { globals: globals.node },
   },

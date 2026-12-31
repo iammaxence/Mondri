@@ -1,10 +1,21 @@
-import { request } from '../../../shared/localApi'
+import { z } from 'zod'
+import { request, requestValidated } from '../../../shared/localApi'
 import type { BoardGroup, BoardRelationship, BoardScene } from '../../../shared/boardScene'
 import type { WorkspacePigment } from '../domain/workspaceIdentity'
+import { workspacePigments } from '../domain/workspaceIdentity'
 import type { Board, BoardSummary, Workspace } from '../domain/workspaceTypes'
+import { boardResponseSchema, boardRevisionResponseSchema, boardSummaryResponseSchema } from './boardResponseSchema'
+
+const workspaceListResponse = z.array(z.looseObject({
+  id: z.string().min(1),
+  name: z.string(),
+  brief: z.string(),
+  boards: boardSummaryResponseSchema.array(),
+  pigments: z.array(z.enum(workspacePigments.map(pigment => pigment.id))).optional(),
+})) satisfies z.ZodType<Workspace[]>
 
 export const workspaceApi = {
-  list: () => request<Workspace[]>('/workspaces'),
+  list: (): Promise<Workspace[]> => requestValidated('/workspaces', workspaceListResponse, 'Mondri received an invalid workspace list from local storage.'),
   createWorkspace: (name: string) => request<Workspace>('/workspaces', 'POST', { name }),
   createBoard: (workspaceId: string, name: string) =>
     request<BoardSummary>(`/workspaces/${workspaceId}/boards`, 'POST', { name }),
@@ -12,9 +23,11 @@ export const workspaceApi = {
   renameBoard: (id: string, name: string) => request<{ name: string }>(`/boards/${id}`, 'PATCH', { name }),
   deleteWorkspace: (id: string, boardCount: number) => request(`/workspaces/${id}`, 'DELETE', { boardCount }),
   deleteBoard: (id: string) => request(`/boards/${id}`, 'DELETE'),
-  board: (id: string) => request<Board>(`/boards/${id}`),
+  board: (id: string): Promise<Board> =>
+    requestValidated(`/boards/${id}`, boardResponseSchema, 'Mondri received an invalid board from local storage.'),
   save: (id: string, revision: number, scene: BoardScene, groups?: readonly BoardGroup[], relationships?: readonly BoardRelationship[]) =>
-    request<{ revision: number }>(`/boards/${id}/scene`, 'PUT', { revision, scene, groups, relationships }),
+    requestValidated(`/boards/${id}/scene`, boardRevisionResponseSchema, 'Mondri received an invalid board revision from local storage.',
+      'PUT', { revision, scene, groups, relationships }),
   setIdentity: (id: string, pigments: readonly WorkspacePigment[]) =>
     request<{ pigments: readonly WorkspacePigment[] }>(`/workspaces/${id}`, 'PATCH', { pigments }),
   setBrief: (id: string, brief: string) => request(`/workspaces/${id}`, 'PATCH', { brief }),
