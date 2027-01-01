@@ -9,9 +9,10 @@ type Options = {
   selectedText: Readonly<Ref<BoardText | undefined>>
   saveText: (element: BoardText) => boolean | undefined
   setTextVisible: (id: string, visible: boolean) => void
+  newId?: () => string | undefined
 }
 
-export function useBoardText({ active, style, selectedText, saveText, setTextVisible }: Options) {
+export function useBoardText({ active, style, selectedText, saveText, setTextVisible, newId = () => crypto.randomUUID() }: Options) {
   const textDraft = shallowRef<BoardText>()
   const textValue = ref('')
   const textOverflow = ref(false)
@@ -48,7 +49,10 @@ export function useBoardText({ active, style, selectedText, saveText, setTextVis
   }
 
   function startText(position: Point, availableWidth: number) {
-    openText(createBoardText(crypto.randomUUID(), position, style.value, availableWidth))
+    const id = newId()
+    if (id) {
+      openText(createBoardText(id, position, style.value, availableWidth))
+    }
   }
 
   function finishText(save = true) {

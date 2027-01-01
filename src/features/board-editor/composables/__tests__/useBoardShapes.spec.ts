@@ -2,6 +2,7 @@ import Konva from 'konva'
 import { ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBoardConnections } from '../useBoardConnections'
+import { useConnectorDraft } from '../useConnectorDraft'
 import { useBoardShapes } from '../useBoardShapes'
 import { readConnectorStyle } from '../../renderers/connectorStyle'
 import type { BoardImage, BoardScene, BoardShape, BoardText } from '../../../../shared/boardScene'
@@ -567,25 +568,29 @@ describe('Ordered connections', () => {
   it('should attach each arrow to the selected sides when connecting in both directions', () => {
     // Given
     const { shapes, stage, layer } = setupShapes([rectangle, { ...rectangle, id: 'target', x: 240 }])
-    const connections = useBoardConnections({
-      active: ref(false), scene: shapes.scene, connectElements: shapes.connectElements,
-      reverseConnection: shapes.reverseConnection,
-    })
-    connections.startConnecting()
+    const connections = useConnectorDraft(ref(true), shapes.scene, shapes.connectBatch, shapes.previewConnections)
 
     try {
       // When
-      connections.pickConnectionEndpoint('rect', 'right')
-      connections.pickConnectionEndpoint('target', 'bottom')
-      connections.pickConnectionEndpoint('target', 'top')
-      connections.pickConnectionEndpoint('rect', 'left')
+      connections.pick('rect', 'right')
+      connections.pick('target', 'top')
+      connections.chooseDestinations()
+      connections.pick('target', 'bottom')
+      connections.chooseSource(1)
+      connections.relation.value = 'calls'
+      connections.pick('rect', 'left')
+      const before = shapes.relationships.value
+      connections.confirm()
 
       // Then
-      expect(connections.connectionMessage.value).toBe('')
+      expect(before).toEqual([])
+      expect(connections.error.value).toBe('')
       expect(shapes.relationships.value).toMatchObject([
         { fromElementId: 'rect', toElementId: 'target', fromSide: 'right', toSide: 'bottom' },
-        { fromElementId: 'target', toElementId: 'rect', fromSide: 'top', toSide: 'left' },
+        { fromElementId: 'target', toElementId: 'rect', fromSide: 'top', toSide: 'left', kind: 'calls' },
       ])
+      expect(shapes.relationships.value[0]?.connectorId).toBeTruthy()
+      expect(shapes.relationships.value[0]?.connectorId).toBe(shapes.relationships.value[1]?.connectorId)
       const points = layer.find<Konva.Arrow>('.ordered-connector').map(arrow => arrow.points())
       expect(points).toHaveLength(2)
       const [there, back] = points
@@ -613,6 +618,38 @@ describe('Ordered connections', () => {
         { ...connection, fromElementId: 'target', toElementId: 'rect', fromSide: 'bottom', toSide: 'right' },
       ])
     } finally {
+      stage.destroy()
+    }
+  })
+
+  it('should keep different relation types at the same ports on separately selectable paths', () => {
+    // Given
+    const { shapes, stage, layer } = setupShapes([rectangle, { ...rectangle, id: 'target', x: 290 }])
+    const connections = useConnectorDraft(ref(true), shapes.scene, shapes.connectBatch, shapes.previewConnections)
+
+    try {
+      // When
+      connections.pick('rect', 'right')
+      connections.chooseDestinations()
+      connections.relation.value = 'reads'
+      connections.pick('target', 'left')
+      connections.relation.value = 'writes'
+      connections.pick('target', 'left')
+      connections.confirm()
+      const edges = shapes.relationships.value
+      const [reads, writes] = layer.find<Konva.Arrow>('.ordered-connector')
+      stage.fire('pointerdown', { target: writes, evt: new PointerEvent('pointerdown') })
+      shapes.deleteSelection()
+
+      // Then
+      expect(connections.error.value).toBe('')
+      expect(edges.map(edge => edge.kind)).toEqual(['reads', 'writes'])
+      expect(reads!.points()).not.toEqual(writes!.points())
+      expect(reads!.points().slice(0, 2)).toEqual(writes!.points().slice(0, 2))
+      expect(reads!.points().slice(-2)).toEqual(writes!.points().slice(-2))
+      expect(shapes.relationships.value).toEqual([edges[0]])
+    } finally {
+      shapes.disposeConnectors()
       stage.destroy()
     }
   })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { relationshipKinds } from '../../../shared/boardScene'
 import type { Board, BoardSummary } from '../domain/workspaceTypes'
 
 const id = z.string().min(1)
@@ -80,7 +81,8 @@ const sceneElement = z.discriminatedUnion('kind', [
 const side = z.enum(['top', 'right', 'bottom', 'left'])
 const relationship = z.looseObject({
   id,
-  kind: z.literal('precedes'),
+  kind: z.enum(relationshipKinds),
+  connectorId: id.optional(),
   fromElementId: id,
   toElementId: id,
   fromSide: side.optional(),
@@ -100,4 +102,5 @@ export const boardResponseSchema = boardSummaryResponseSchema.extend({
   scene: z.array(sceneElement),
   groups: z.array(identity).optional(),
   relationships: z.array(relationship).optional(),
+  importedInstructions: z.array(z.string()).optional(),
 }) satisfies z.ZodType<Board>

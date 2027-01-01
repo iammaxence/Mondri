@@ -1,0 +1,23 @@
+{
+  "name": "mondri-api",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "start": "node src/workspaces.js",
+    "test": "node --test __tests__/workspaces.spec.js"
+  },
+  "dependencies": {
+    "image-size": "^2.4.0",
+    "sharp": "^0.35.6",
+    "yauzl": "^3.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "fflate": "^0.8.4"
+  }
+}

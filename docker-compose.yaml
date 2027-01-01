@@ -12,12 +12,10 @@ services:
 
   api:
     build:
-      context: .
-      dockerfile: docker/api.Dockerfile
-    command: ["node", "docker/watch-api.mjs"]
+      context: ./server
+    command: ["node", "src/watch-api.js"]
     volumes:
-      - ./docker/watch-api.mjs:/app/docker/watch-api.mjs:ro
-      - ./server:/app/server:ro
+      - ./server/src:/app/src:ro
       - ./data:/data
 
   tls-init:

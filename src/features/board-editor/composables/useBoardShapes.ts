@@ -3,7 +3,7 @@ import { updateElementDetails } from '../domain/boardMetadata'
 import Konva from 'konva'
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
-import { applyShapeBounds, applyShapeStyle, applyStroke, applyTextNode, bakeGroupedText, createFrameNode, createShapeNode, createStrokeNode, createTextNode, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from '../renderers/shapeRenderer'
+import { applyShapeBounds, applyShapeStyle, applyStroke, applyTextNode, bakeGroupedText, readShapeBounds, readStroke, readTextPlacement, reflowTextNode } from '../renderers/shapeRenderer'
 import { boundsBetween, expandSelection, intersectsBounds, selectionGrouping, setSelectionGroup, translateSelection } from '../domain/boardSelection'
 import { reorderStack } from '../domain/boardStacking'
 import type { StackingMove } from '../domain/boardStacking'
@@ -13,18 +13,19 @@ import { emptyBoardHistory, recordBoardEdit, stepBoardHistory } from '../domain/
 import type { BoardHistory } from '../domain/boardHistory'
 import { createShape, isBoardShape, minimumShapeSize, readShapeStyle } from '../domain/shapes'
 import type { Point, ShapeBounds, ShapeKind } from '../domain/shapes'
-import type { BoardElement, BoardGroup, BoardImage, BoardRelationship, BoardScene, BoardStroke, BoardText, ConnectionSides, FramePreset, ShapeStyle } from '../../../shared/boardScene'
+import type { BoardElement, BoardGroup, BoardImage, BoardRelationship, BoardScene, BoardStroke, BoardText, ConnectionDraft, ConnectionSides, FramePreset, ShapeStyle } from '../../../shared/boardScene'
 import { assignFrames, frameDragLimits, frameEditFits, setFrameLinks } from '../domain/boardFrames'
 import { attachConnectors } from '../renderers/connectorRenderer'
 import type { ConnectorStyle } from '../renderers/connectorStyle'
 import { createElementLabels } from '../renderers/elementLabels'
-import { FusedNode } from '../renderers/fusedRenderer'
-import { createImageNode } from '../renderers/imageRenderer'
+import { createBoardElementNode } from '../renderers/boardPreview'
 import { fuseGroup } from '../domain/boardFusion'
 import { connectionSides, relationshipError } from '../domain/boardRelationships'
 import { readConnectionAnchor } from '../renderers/connectionAnchors'
 import { useBoardFrames } from './useBoardFrames'
 import { duplicateElements, elementsToDuplicate } from '../domain/boardDuplication'
+import { localBoardIds } from './useBoardIds'
+import type { TakeBoardIds } from './useBoardIds'
 
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 const rectangleAnchors = [...corners, 'middle-left', 'middle-right', 'top-center', 'bottom-center']
@@ -36,7 +37,9 @@ export function useBoardShapes(
   initialGroups: readonly BoardGroup[] = [],
   historyOptions?: { initial: BoardHistory; onChange: (history: BoardHistory) => void },
   initialRelationships: readonly BoardRelationship[] = [],
+  takeIds: TakeBoardIds = localBoardIds,
 ) {
+  const newId = () => takeIds(1)?.[0]
   const pendingShape = ref<ShapeKind>()
   const isPlacingShape = computed(() => pendingShape.value !== undefined)
   const contextElementId = shallowRef<string>()
@@ -64,6 +67,7 @@ export function useBoardShapes(
   let contentLayer: Konva.Layer | undefined
   let labels: Konva.Shape | undefined
   let connectors: ReturnType<typeof attachConnectors> | undefined
+  let connectorDraft: readonly BoardRelationship[] = []
   let preview: Konva.Rect | undefined
   let drag: {
     node: Konva.Shape; origin: Point; ids: ReadonlySet<string>; members: ReadonlyMap<Konva.Shape, Point>
@@ -76,6 +80,7 @@ export function useBoardShapes(
     prepareFrame: queueFramePlacement, cancelFramePlacement, placePresetFrame, placeFreeFrame, setFrameBackground,
   } = useBoardFrames({
     scene: shapes,
+    newId,
     selected: selectedElements,
     commit,
     onLinkChange: closeShapeMenu,
@@ -163,7 +168,7 @@ export function useBoardShapes(
 
   function refreshConnections() {
     if (relationships.value.length || connectors) {
-      connectors?.sync(relationships.value, shapes.value.filter(element => element.kind === 'frame').length)
+      connectors?.sync([...relationships.value, ...connectorDraft], shapes.value.filter(element => element.kind === 'frame').length)
     }
   }
 
@@ -407,9 +412,17 @@ export function useBoardShapes(
     }
 
     const originals = elementsToDuplicate(shapes.value, selectedIds.value)
-    const elementIds = new Map(originals.map(element => [element.id, crypto.randomUUID()]))
+    const originalIds = new Set(originals.map(element => element.id))
+    const copiedEdges = relationships.value.filter(edge => originalIds.has(edge.fromElementId) && originalIds.has(edge.toElementId))
     const originalGroups = new Set(originals.flatMap(element => element.groupId ? [element.groupId] : []))
-    const groupIds = new Map(Array.from(originalGroups, id => [id, crypto.randomUUID()]))
+    const originalConnectors = [...new Set(copiedEdges.flatMap(edge => edge.connectorId ? [edge.connectorId] : []))]
+    const ids = takeIds(originals.length + originalGroups.size + originalConnectors.length + copiedEdges.length)?.values()
+    if (!ids) {
+      return
+    }
+    const elementIds = new Map(originals.map(element => [element.id, ids.next().value!]))
+    const groupIds = new Map(Array.from(originalGroups, id => [id, ids.next().value!]))
+    const connectorIds = new Map(originalConnectors.map(id => [id, ids.next().value!]))
     const copySelection = [...selectedIds.value].flatMap(id => {
       const copyId = elementIds.get(id)
       return copyId ? [copyId] : []
@@ -418,11 +431,11 @@ export function useBoardShapes(
       24 / (contentLayer?.scaleX() ?? 1))
 
     closeShapeMenu()
-    const copies = relationships.value.flatMap(edge => {
-      const fromElementId = elementIds.get(edge.fromElementId)
-      const toElementId = elementIds.get(edge.toElementId)
-      return fromElementId && toElementId ? [{ ...edge, id: crypto.randomUUID(), fromElementId, toElementId }] : []
-    })
+    const copies = copiedEdges.map(edge => ({
+      ...edge, id: ids.next().value!,
+      fromElementId: elementIds.get(edge.fromElementId)!, toElementId: elementIds.get(edge.toElementId)!,
+      connectorId: edge.connectorId ? connectorIds.get(edge.connectorId) : undefined,
+    }))
     commit(duplicate.scene, duplicate.groups, copies.length ? [...relationships.value, ...copies] : relationships.value)
     for (const element of shapes.value) {
       if (duplicate.ids.has(element.id)) {
@@ -473,16 +486,39 @@ export function useBoardShapes(
   }
 
   function connectElements(from: string, to: string, sides: ConnectionSides = {}) {
-    if (!shapes.value.some(element => element.id === from) || !shapes.value.some(element => element.id === to)) {
-      return 'That element is no longer on the board.'
+    return connectBatch([{ kind: 'precedes', fromElementId: from, toElementId: to, ...sides }])
+  }
+
+  function previewConnections(drafts: readonly ConnectionDraft[]) {
+    connectorDraft = drafts.map((draft, index) => ({ ...draft, id: `draft-connector-${index}` }))
+    refreshConnections()
+    contentLayer?.batchDraw()
+  }
+
+  function connectBatch(drafts: readonly ConnectionDraft[]) {
+    if (!drafts.length) {
+      return
     }
-    const error = relationshipError(relationships.value, from, to)
-    if (error) {
-      return error
+    const elementIds = new Set(shapes.value.map(element => element.id))
+    const relationshipsWithDraft = [...relationships.value, ...drafts.map((draft, index) => ({ ...draft, id: `draft-connector-${index}` }))]
+    for (const [index, { fromElementId, toElementId, kind }] of drafts.entries()) {
+      if (!elementIds.has(fromElementId) || !elementIds.has(toElementId)) {
+        return 'That element is no longer on the board.'
+      }
+      const error = relationshipError(relationshipsWithDraft, fromElementId, toElementId, kind, `draft-connector-${index}`)
+      if (error) {
+        return error
+      }
     }
-    commit(shapes.value, groups.value, [...relationships.value, {
-      id: crypto.randomUUID(), kind: 'precedes', fromElementId: from, toElementId: to, ...sides,
-    }])
+    const grouped = drafts.length > 1
+    const ids = takeIds(drafts.length + Number(grouped))
+    if (!ids) {
+      return 'Waiting for board identifiers. Try again in a moment.'
+    }
+    const connectorId = grouped ? ids.at(-1) : undefined
+    const additions = drafts.map((draft, index) => ({ ...draft, id: ids[index]!, ...(connectorId && { connectorId }) }))
+    previewConnections([])
+    commit(shapes.value, groups.value, [...relationships.value, ...additions])
   }
 
   function reverseConnection(id: string) {
@@ -490,7 +526,7 @@ export function useBoardShapes(
     if (!edge) {
       return
     }
-    const error = relationshipError(relationships.value, edge.toElementId, edge.fromElementId, id)
+    const error = relationshipError(relationships.value, edge.toElementId, edge.fromElementId, edge.kind, id)
     if (error) {
       return error
     }
@@ -532,7 +568,10 @@ export function useBoardShapes(
 
   function groupSelection() {
     if (grouping.value.canGroup) {
-      updateGrouping(crypto.randomUUID())
+      const id = newId()
+      if (id) {
+        updateGrouping(id)
+      }
     }
   }
 
@@ -555,7 +594,11 @@ export function useBoardShapes(
       return
     }
 
-    const result = fuseGroup(shapes.value, relationships.value, group, crypto.randomUUID())
+    const fusedId = newId()
+    if (!fusedId) {
+      return 'Waiting for board identifiers. Try again in a moment.'
+    }
+    const result = fuseGroup(shapes.value, relationships.value, group, fusedId)
     if ('error' in result) {
       return result.error
     }
@@ -792,11 +835,7 @@ export function useBoardShapes(
     selectIds = select
 
     function addShapeNode(shape: BoardElement) {
-      const node = shape.kind === 'stroke' ? createStrokeNode(shape)
-        : shape.kind === 'text' ? createTextNode(shape)
-        : shape.kind === 'frame' ? createFrameNode(shape, selectionColor)
-        : shape.kind === 'fused' ? new FusedNode(shape)
-        : shape.kind === 'image' ? createImageNode(shape) : createShapeNode(shape)
+      const node = createBoardElementNode(shape, selectionColor)
       if (node instanceof Konva.Text) {
         node.on('transform', () => {
           if ((transformer?.nodes().length ?? 0) <= 1) {
@@ -1061,7 +1100,11 @@ export function useBoardShapes(
         return
       }
 
-      const shape = createShape(kind, crypto.randomUUID(), point)
+      const id = newId()
+      if (!id) {
+        return
+      }
+      const shape = createShape(kind, id, point)
       const node = addShapeNode(shape)
       commit(assignFrames([...shapes.value, shape], new Set([shape.id])))
       pendingShape.value = undefined
@@ -1076,6 +1119,8 @@ export function useBoardShapes(
     relationships: computed(() => relationships.value),
     contextElementId,
     connectElements,
+    connectBatch,
+    previewConnections,
     setConnectorStyle,
     disposeConnectors,
     getConnectionAnchors,

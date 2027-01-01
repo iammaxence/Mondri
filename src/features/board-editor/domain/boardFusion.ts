@@ -62,7 +62,7 @@ export function fuseGroup(
     }
     const from = memberIds.has(edge.fromElementId) ? id : edge.fromElementId
     const to = memberIds.has(edge.toElementId) ? id : edge.toElementId
-    if (from === to || nextLinks.some(link => link.fromElementId === from && link.toElementId === to)) {
+    if (from === to || nextLinks.some(link => link.fromElementId === from && link.toElementId === to && link.kind === edge.kind)) {
       continue
     }
     const { fromSide, toSide, ...details } = edge

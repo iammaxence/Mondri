@@ -1,6 +1,9 @@
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
+import { boardArchiveInstructionLimit, relationshipKinds } from './boardArchiveSchema.js'
+import { archiveLimits } from './boardArchiveLimits.js'
+import { ArchiveError, copyArchive, inspectBoardArchive } from './boardArchives.js'
 
 class RequestError extends Error {
   constructor(status, message) {
@@ -225,27 +228,28 @@ function relationshipsFrom(value, elements) {
   }
   const elementIds = new Set(elements.map(element => element.id))
   const ids = new Set()
-  const outgoing = new Map()
+  const connections = new Set()
   const sides = new Set(['top', 'right', 'bottom', 'left'])
   return value.map(edge => {
-    const { id, kind, fromElementId, toElementId, fromSide, toSide, label } = edge ?? {}
+    const { id, kind, connectorId, fromElementId, toElementId, fromSide, toSide, label } = edge ?? {}
     if (
-      typeof id !== 'string' || !id.trim() || ids.has(id) || kind !== 'precedes' ||
+      typeof id !== 'string' || !id.trim() || ids.has(id) || !relationshipKinds.includes(kind) ||
+      (connectorId !== undefined && (typeof connectorId !== 'string' || !connectorId.trim())) ||
       !elementIds.has(fromElementId) || !elementIds.has(toElementId) || fromElementId === toElementId ||
       (fromSide !== undefined && !sides.has(fromSide)) || (toSide !== undefined && !sides.has(toSide)) ||
       (label !== undefined && (typeof label !== 'string' || label.length > 120))
     ) {
       throw new RequestError(400, 'Invalid board relationship.')
     }
-    const targets = outgoing.get(fromElementId) ?? new Set()
-    if (targets.has(toElementId)) {
+    const connection = JSON.stringify([fromElementId, toElementId, kind])
+    if (connections.has(connection)) {
       throw new RequestError(400, 'Duplicate board relationship.')
     }
     ids.add(id)
-    targets.add(toElementId)
-    outgoing.set(fromElementId, targets)
+    connections.add(connection)
     return {
       id, kind, fromElementId, toElementId,
+      ...(connectorId === undefined ? {} : { connectorId }),
       ...(fromSide === undefined ? {} : { fromSide }),
       ...(toSide === undefined ? {} : { toSide }),
       ...(label?.trim() ? { label: label.trim() } : {}),
@@ -334,6 +338,7 @@ export function createWorkspaceServer(filename) {
   const setBrief = db.prepare('UPDATE workspaces SET brief = ? WHERE id = ?')
   const setInstructions = db.prepare('UPDATE boards SET instructions = ? WHERE id = ?')
   const setScene = db.prepare('UPDATE boards SET revision = revision + 1, scene = ? WHERE id = ? AND revision = ?')
+  const insertImportedBoard = db.prepare('INSERT INTO boards (id, workspace_id, name, instructions, scene) VALUES (?, ?, ?, ?, ?)')
 
   const listElementTypes = db.prepare('SELECT id, name, fields FROM element_types ORDER BY name COLLATE NOCASE, id')
   const insertElementType = db.prepare('INSERT INTO element_types (id, name, fields) VALUES (?, ?, ?)')
@@ -352,11 +357,69 @@ export function createWorkspaceServer(filename) {
 
   async function route(request) {
     const { method } = request
-    const path = new URL(request.url, 'http://api.internal').pathname
+    const { pathname: path, searchParams } = new URL(request.url, 'http://api.internal')
     const workspaceRoute = /^\/api\/workspaces\/([^/]+)(\/boards)?$/.exec(path)
     const boardRoute = /^\/api\/boards\/([^/]+)(\/scene)?$/.exec(path)
     const imageRoute = /^\/api\/board-images\/([^/]+)$/.exec(path)
     const elementTypeRoute = /^\/api\/element-types\/([^/]+)$/.exec(path)
+    const transferRoute = /^\/api\/workspaces\/([^/]+)\/board-import(\/preview)?$/.exec(path)
+    if (method === 'POST' && transferRoute) {
+      const workspaceId = transferRoute[1]
+      requireRecord(getWorkspace, workspaceId)
+      if (request.headers['content-type'] !== 'application/zip') {
+        throw new RequestError(415, 'Choose a Mondri ZIP archive.')
+      }
+      try {
+        const bytes = await readBody(request, archiveLimits.bytes, 'The board archive is too large.')
+        const archive = await inspectBoardArchive(bytes)
+        const validScene = sceneFrom(archive.scene, id => archive.assetIds.has(id))
+        relationshipsFrom(archive.relationships, validScene)
+        const { instructions: archiveInstructions, importedInstructions: previousInstructions = [] } = archive.board
+        if (transferRoute[2]) {
+          return [200, {
+            name: archive.board.name, elements: validScene.length,
+            connections: archive.relationships.length, images: archive.images.length, instructions: archiveInstructions,
+          }]
+        }
+
+        const instructions = searchParams.get('applyInstructions') === 'true' ? archiveInstructions : ''
+        const importedInstructions = [...new Set(
+          !instructions && archiveInstructions ? [...previousInstructions, archiveInstructions] : previousInstructions,
+        )]
+        if (importedInstructions.length > boardArchiveInstructionLimit) {
+          throw new ArchiveError('The board contains too many archived instructions.')
+        }
+        const { name, images, ...content } = copyArchive({ ...archive, scene: validScene })
+        const id = randomUUID()
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          requireRecord(getWorkspace, workspaceId)
+          for (const image of images) {
+            insertImage.run(image.id, image.mediaType, image.bytes)
+          }
+          insertImportedBoard.run(id, workspaceId, name, instructions, JSON.stringify({
+            ...content, ...(importedInstructions.length && { importedInstructions }),
+          }))
+          db.exec('COMMIT')
+        } catch (error) {
+          db.exec('ROLLBACK')
+          throw error
+        }
+        return [201, { id, workspaceId, name, instructions }]
+      } catch (error) {
+        if (error instanceof ArchiveError) {
+          throw new RequestError(400, error.message)
+        }
+        throw error
+      }
+    }
+    if (path === '/api/board-ids' && method === 'POST') {
+      const { count } = await jsonBody(request)
+      if (!Number.isInteger(count) || count < 1 || count > 10_000) {
+        throw new RequestError(400, 'Request between 1 and 10,000 board identifiers.')
+      }
+      return [200, { ids: Array.from({ length: count }, () => randomUUID()) }]
+    }
     if (path === '/api/board-images' && method === 'POST') {
       const mediaType = request.headers['content-type']
       if (!boardImageTypes.has(mediaType)) {
@@ -503,6 +566,7 @@ export function createWorkspaceServer(filename) {
         throw new RequestError(400, 'Invalid board revision.')
       }
       const elements = sceneFrom(scene, id => Boolean(hasImage.get(id)))
+      const previous = JSON.parse(requireRecord(getBoard, boardRoute[1]).scene)
       let content = elements
       if (groups !== undefined) {
         const referenced = new Set(elements.map(element => element.groupId))
@@ -521,15 +585,15 @@ export function createWorkspaceServer(filename) {
       }
       if (relationships !== undefined) {
         content = { ...(Array.isArray(content) ? { scene: content } : content), relationships: relationshipsFrom(relationships, elements) }
-      } else {
-        const previous = JSON.parse(requireRecord(getBoard, boardRoute[1]).scene).relationships
-        if (previous?.length) {
-          const ids = new Set(elements.map(element => element.id))
-          content = {
-            ...(Array.isArray(content) ? { scene: content } : content),
-            relationships: previous.filter(edge => ids.has(edge.fromElementId) && ids.has(edge.toElementId)),
-          }
+      } else if (previous.relationships?.length) {
+        const ids = new Set(elements.map(element => element.id))
+        content = {
+          ...(Array.isArray(content) ? { scene: content } : content),
+          relationships: previous.relationships.filter(edge => ids.has(edge.fromElementId) && ids.has(edge.toElementId)),
         }
+      }
+      if (previous.importedInstructions?.length) {
+        content = { ...(Array.isArray(content) ? { scene: content } : content), importedInstructions: previous.importedInstructions }
       }
       const result = setScene.run(JSON.stringify(content), boardRoute[1], revision)
       if (!result.changes) {

@@ -28,9 +28,9 @@ const target = computed(() => matches.value.find(element => element.id === targe
 const sections = computed(() => {
   const byId = new Map(props.scene.map(element => [element.id, element]))
   return [
-    { title: 'Comes before this element', icon: ArrowUp, entries: props.relationships.filter(edge => edge.toElementId === props.element.id)
+    { title: 'Incoming connections', icon: ArrowUp, entries: props.relationships.filter(edge => edge.toElementId === props.element.id)
       .map(edge => ({ edge, peer: byId.get(edge.fromElementId) })) },
-    { title: 'Comes after this element', icon: ArrowDown, entries: props.relationships.filter(edge => edge.fromElementId === props.element.id)
+    { title: 'Outgoing connections', icon: ArrowDown, entries: props.relationships.filter(edge => edge.fromElementId === props.element.id)
       .map(edge => ({ edge, peer: byId.get(edge.toElementId) })) },
   ]
 })
@@ -132,7 +132,7 @@ function addConnection() {
               @click="emit('reveal', peer!.id)"
             >
               <LocateFixed aria-hidden="true" />
-              <span>{{ peer?.name }}</span>
+              <span>{{ peer?.name }} · {{ edge.kind }}</span>
             </button>
             <button
               class="inspector-icon"

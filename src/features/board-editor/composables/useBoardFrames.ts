@@ -12,9 +12,10 @@ type Options = {
   onLinkChange: () => void
   onPlace: (frame: BoardFrame, scene: BoardScene) => void
   onBackgroundChange: (id: string, background: string | null) => void
+  newId?: () => string | undefined
 }
 
-export function useBoardFrames({ scene, selected, commit, onLinkChange, onPlace, onBackgroundChange }: Options) {
+export function useBoardFrames({ scene, selected, commit, onLinkChange, onPlace, onBackgroundChange, newId = () => crypto.randomUUID() }: Options) {
   const pendingFrame = shallowRef<FramePreset>()
   const isPlacingFrame = computed(() => pendingFrame.value !== undefined)
   const selectedFrame = computed(() => selected.value.find(element => element.kind === 'frame'))
@@ -31,7 +32,11 @@ export function useBoardFrames({ scene, selected, commit, onLinkChange, onPlace,
   }
 
   function placeFrame(preset: FramePreset, bounds: ShapeBounds) {
-    const draft: BoardFrame = { ...bounds, id: crypto.randomUUID(), kind: 'frame', preset }
+    const id = newId()
+    if (!id) {
+      return
+    }
+    const draft: BoardFrame = { ...bounds, id, kind: 'frame', preset }
     const namedScene = nameElements([...scene.value, draft])
     const frame = namedScene.at(-1)
     if (frame?.kind === 'frame') {

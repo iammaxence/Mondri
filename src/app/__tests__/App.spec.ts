@@ -6,14 +6,68 @@ import type { BoardScene } from '../../shared/boardScene'
 
 vi.mock('konva', async () => (await import('../../../tests/fixtures/boardCanvas')).konvaMock)
 
+function stubBoardResponses(...responses: Response[]) {
+  const fetch = vi.fn(async (path: string, options: RequestInit) => {
+    if (path === '/api/board-ids') {
+      const { count } = JSON.parse(String(options.body))
+      return Response.json({ ids: Array.from({ length: count }, () => crypto.randomUUID()) })
+    }
+    return responses.shift()
+  })
+  vi.stubGlobal('fetch', fetch)
+}
+
 describe('Mondri app shell', () => {
+  it('should reveal an empty workspace when it is opened from the finder', async () => {
+    // Given
+    stubBoardResponses(Response.json([{ id: 'empty', name: 'Empty project', brief: '', boards: [] }]))
+    const prototype = HTMLDialogElement.prototype
+    const showModal = Object.getOwnPropertyDescriptor(prototype, 'showModal')
+    const close = Object.getOwnPropertyDescriptor(prototype, 'close')
+    Object.defineProperties(prototype, {
+      showModal: { configurable: true, value: vi.fn() },
+      close: { configurable: true, value: vi.fn() },
+    })
+    const container = document.createElement('div')
+    const app = createApp(App)
+    app.mount(container)
+
+    try {
+      await vi.waitFor(() => expect(container.querySelector('[aria-label="Toggle sidebar"]')).not.toBeNull())
+      container.querySelector<HTMLButtonElement>('[aria-label="Toggle sidebar"]')!.click()
+      await vi.waitFor(() => expect(container.querySelector('nav[aria-label="Workspaces"]')).toBeNull())
+
+      // When
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', altKey: true, shiftKey: true }))
+      await vi.waitFor(() => expect(container.querySelector('dialog [role="option"]')).not.toBeNull())
+      container.querySelector<HTMLButtonElement>('dialog [role="option"]')!.click()
+
+      // Then
+      await vi.waitFor(() => {
+        expect(container.querySelector('dialog')).toBeNull()
+        expect(container.querySelector('nav[aria-label="Workspaces"]')?.textContent).toContain('Empty project')
+      })
+    } finally {
+      app.unmount()
+      for (const [method, descriptor] of Object.entries({ showModal, close })) {
+        if (descriptor) {
+          Object.defineProperty(prototype, method, descriptor)
+        } else {
+          Reflect.deleteProperty(prototype, method)
+        }
+      }
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('should render the app heading and board canvas when a saved workspace loads', async () => {
     // Given
     const resizeObserver = stubCanvasResizeObserver()
     const board = { id: 'api', workspaceId: 'project', name: 'API', instructions: '' }
-    vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(Response.json([{ id: 'project', name: 'Project', brief: '', boards: [board] }]))
-      .mockResolvedValueOnce(Response.json({ ...board, revision: 0, scene: [] })))
+    stubBoardResponses(
+      Response.json([{ id: 'project', name: 'Project', brief: '', boards: [board] }]),
+      Response.json({ ...board, revision: 0, scene: [] }),
+    )
     const container = document.createElement('div')
     const app = createApp(App)
     app.mount(container)
@@ -37,13 +91,14 @@ describe('Mondri app shell', () => {
     const resizeObserver = stubCanvasResizeObserver()
     const first = { id: 'api', workspaceId: 'project', name: 'API', instructions: '' }
     const second = { id: 'layout', workspaceId: 'design', name: 'Layout', instructions: '' }
-    vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(Response.json([
+    stubBoardResponses(
+      Response.json([
         { id: 'project', name: 'Project', brief: '', boards: [first] },
         { id: 'design', name: 'Design', brief: '', boards: [second], pigments: ['yellow', 'red'] },
-      ]))
-      .mockResolvedValueOnce(Response.json({ ...first, revision: 0, scene: [] }))
-      .mockResolvedValueOnce(Response.json({ ...second, revision: 0, scene: [] })))
+      ]),
+      Response.json({ ...first, revision: 0, scene: [] }),
+      Response.json({ ...second, revision: 0, scene: [] }),
+    )
     const container = document.createElement('div')
     const app = createApp(App)
     app.mount(container)
@@ -82,6 +137,10 @@ describe('Mondri app shell', () => {
     let scene: BoardScene = []
     let revision = 0
     const fetchWorkspace = vi.fn(async (path: string, options: RequestInit) => {
+      if (path === '/api/board-ids') {
+        const { count } = JSON.parse(String(options.body))
+        return Response.json({ ids: Array.from({ length: count }, () => crypto.randomUUID()) })
+      }
       if (path === '/api/workspaces') {
         return Response.json([{ id: 'project', name: 'Project', brief: '', boards: [first, second] }])
       }

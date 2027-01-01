@@ -1,6 +1,7 @@
 export { default as WorkspaceSidebar } from './components/WorkspaceSidebar.vue'
 export { default as WorkspaceDialog } from './components/WorkspaceDialog.vue'
 export { useWorkspaces } from './composables/useWorkspaces'
+export { reserveBoardIds } from './services/workspaceApi'
 export type { WorkspaceEntry, DialogMode } from './domain/workspaceTypes'
 export type { FinderResult } from './domain/finder'
 export { workspaceIdentityTokens } from './domain/workspaceIdentity'

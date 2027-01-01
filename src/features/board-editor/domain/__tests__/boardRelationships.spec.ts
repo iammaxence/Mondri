@@ -19,7 +19,7 @@ describe('Board relationships', () => {
     const graph = edges
 
     // When
-    const error = relationshipError(graph, from, to)
+    const error = relationshipError(graph, from, to, 'precedes')
 
     // Then
     expect(error).toBe(expected)
@@ -30,7 +30,7 @@ describe('Board relationships', () => {
     const graph = edges
 
     // When
-    const error = relationshipError(graph, 'api', 'ui', '1')
+    const error = relationshipError(graph, 'api', 'ui', 'precedes', '1')
 
     // Then
     expect(error).toBeUndefined()

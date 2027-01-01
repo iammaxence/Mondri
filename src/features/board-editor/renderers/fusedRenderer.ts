@@ -7,7 +7,7 @@ import { createImageNode } from './imageRenderer'
 export class FusedNode extends Konva.Shape {
   private readonly drawings: readonly Konva.Shape[]
 
-  constructor(element: BoardFused) {
+  constructor(element: BoardFused, images?: ReadonlyMap<string, CanvasImageSource>) {
     super({
       id: element.id, x: element.x, y: element.y, width: element.width, height: element.height,
       rotation: element.rotation ?? 0, fill: '#000000',
@@ -15,7 +15,8 @@ export class FusedNode extends Konva.Shape {
     this.drawings = element.parts.map(({ drawing }) =>
       drawing.kind === 'stroke' ? createStrokeNode(drawing)
         : drawing.kind === 'text' ? createTextNode(drawing)
-        : drawing.kind === 'image' ? createImageNode(drawing, () => this.getLayer()?.batchDraw()) : createShapeNode(drawing))
+        : drawing.kind === 'image' ? createImageNode(drawing, () => this.getLayer()?.batchDraw(), images?.get(drawing.assetId))
+          : createShapeNode(drawing))
 
     this.sceneFunc((context, shape) => {
       const canvas = context.getCanvas() as SceneCanvas

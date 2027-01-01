@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { createWorkspaceServer } from '../workspaces.js'
+import { strToU8, zipSync } from 'fflate'
+import { createWorkspaceServer } from '../src/workspaces.js'
 
 async function openServer(filename) {
   const server = createWorkspaceServer(filename)
@@ -25,6 +26,124 @@ async function openServer(filename) {
     },
   }
 }
+
+const archivePng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC', 'base64')
+const archiveBoard = {
+  schemaVersion: 1,
+  board: { id: 'old-board', name: 'Imported board', instructions: 'Keep the connector direction.' },
+  elements: [
+    { id: 'first', kind: 'rectangle', position: { x: 25, y: 40 }, size: { width: 140, height: 75 }, rotation: 30, groupId: 'original-group' },
+    { id: 'second', kind: 'image', position: { x: 200, y: 40 }, size: { width: 80, height: 60 }, assetId: 'original-image' },
+    { id: 'third', kind: 'text', position: { x: 360, y: 50 }, size: { width: 160, height: 20 }, text: 'Notes', fontSize: 16, alignment: 'left' },
+  ],
+  connectors: [{ id: 'original-connector', kind: 'connector', connections: [
+    { from: { elementId: 'first', side: 'right' }, to: { elementId: 'second', side: 'left' }, relation: 'writes' },
+    { from: { elementId: 'first', side: 'right' }, to: { elementId: 'second', side: 'left' }, relation: 'reads' },
+    { from: { elementId: 'second', side: 'right' }, to: { elementId: 'third', side: 'top' }, relation: 'calls' },
+  ] }],
+  groups: [{ id: 'original-group', name: 'Design' }],
+  assets: [{ id: 'original-image', path: 'assets/image.png', mediaType: 'image/png' }],
+}
+
+function archiveBytes(board = archiveBoard, images = { 'assets/image.png': archivePng }, preview = archivePng) {
+  return zipSync({
+    'board.json': strToU8(JSON.stringify(board)),
+    'context.md': strToU8('# Context'),
+    'preview.png': preview,
+    ...images,
+  })
+}
+
+test('should preserve rotation, grouped connections and image bytes when an inspected archive is imported', async () => {
+  // Given
+  const api = await openServer(':memory:')
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Transfer' })
+    const path = `/workspaces/${workspace.id}/board-import`
+    const options = { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: archiveBytes() }
+
+    // When
+    const preview = await api.raw(path + '/preview', options)
+    const before = await api.request('/workspaces')
+    const imported = await api.raw(path, options)
+    const withInstructions = await api.raw(path + '?applyInstructions=true', options)
+
+    // Then
+    assert.equal(preview.status, 200)
+    assert.deepEqual(await preview.json(), {
+      name: 'Imported board', elements: 3, connections: 3, images: 1, instructions: archiveBoard.board.instructions,
+    })
+    assert.equal(before.body[0].boards.length, 1)
+    assert.equal(imported.status, 201)
+    const { id } = await imported.json()
+    const { body: board } = await api.request(`/boards/${id}`)
+    assert.equal(board.instructions, '')
+    assert.deepEqual(board.importedInstructions, [archiveBoard.board.instructions])
+    assert.equal(withInstructions.status, 201)
+    assert.equal((await withInstructions.json()).instructions, archiveBoard.board.instructions)
+    const [first, second, third] = board.scene
+    assert.notEqual(first.id, 'first')
+    assert.deepEqual([first.x, first.y, first.width, first.height, first.rotation], [25, 40, 140, 75, 30])
+    assert.equal(first.groupId, board.groups[0].id)
+    assert.notEqual(second.assetId, 'original-image')
+    assert.deepEqual(board.relationships.map(edge => [edge.fromElementId, edge.toElementId, edge.kind, edge.fromSide, edge.toSide]), [
+      [first.id, second.id, 'writes', 'right', 'left'], [first.id, second.id, 'reads', 'right', 'left'],
+      [second.id, third.id, 'calls', 'right', 'top'],
+    ])
+    assert.equal(board.relationships[0].connectorId, board.relationships[1].connectorId)
+    const image = await api.raw(`/board-images/${second.assetId}`)
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), archivePng)
+    const saved = await api.request(`/boards/${id}/scene`, 'PUT', {
+      revision: board.revision, scene: board.scene, groups: board.groups, relationships: board.relationships,
+    })
+    assert.equal(saved.status, 200)
+    const reloaded = await api.request(`/boards/${id}`)
+    assert.deepEqual(reloaded.body.importedInstructions, board.importedInstructions)
+    assert.deepEqual(reloaded.body.relationships, board.relationships)
+  } finally {
+    await api.close()
+  }
+})
+
+test('should leave the workspace unchanged when the archive fails validation', async () => {
+  // Given
+  const directory = await mkdtemp(join(tmpdir(), 'mondri-board-import-'))
+  const filename = join(directory, 'mondri.sqlite')
+  const api = await openServer(filename)
+  try {
+    const { body: workspace } = await api.request('/workspaces', 'POST', { name: 'Transfer' })
+    const unknownField = { ...archiveBoard, unknown: true }
+    const missingDestination = { ...archiveBoard, elements: archiveBoard.elements.slice(0, 2) }
+    const truncated = archivePng.subarray(0, 33)
+    const cases = [
+      archiveBytes(unknownField), archiveBytes(missingDestination), archiveBytes(archiveBoard, {}),
+      archiveBytes(archiveBoard, { 'assets/image.png': strToU8('not an image') }),
+      archiveBytes(archiveBoard, { 'assets/image.png': truncated }),
+      archiveBytes(archiveBoard, undefined, truncated),
+      archiveBytes(archiveBoard, { 'assets/image.png': archivePng, 'unexpected.txt': strToU8('extra file') }),
+    ]
+
+    // When
+    const rejected = await Promise.all(cases.map(body =>
+      api.raw(`/workspaces/${workspace.id}/board-import`, {
+        method: 'POST', headers: { 'Content-Type': 'application/zip' }, body,
+      }),
+    ))
+
+    // Then
+    assert.deepEqual(rejected.map(response => response.status), Array(cases.length).fill(400))
+    const db = new DatabaseSync(filename, { readOnly: true })
+    try {
+      assert.equal(db.prepare('SELECT count(*) AS count FROM boards').get().count, 1)
+      assert.equal(db.prepare('SELECT count(*) AS count FROM board_images').get().count, 0)
+    } finally {
+      db.close()
+    }
+  } finally {
+    await api.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 test('should restore imported image bytes and resized bounds when the server restarts', async () => {
   // Given

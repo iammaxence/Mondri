@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import type { BoardShape } from '../../../../shared/boardScene'
 import { useBoardConnections } from '../useBoardConnections'
 
-it('should keep the current source when the next connection is rejected', () => {
+it('should report the validation message when a panel connection is rejected', () => {
   // Given
   const scene = ref<BoardShape[]>(['a', 'b', 'c'].map(id =>
     ({ id, kind: 'rectangle', x: 0, y: 0, width: 40, height: 40 })))
@@ -11,19 +11,10 @@ it('should keep the current source when the next connection is rejected', () => 
   const connections = useBoardConnections({
     active: ref(false), scene, connectElements, reverseConnection: vi.fn(),
   })
-  connections.startConnecting()
-  connections.pickConnectionEndpoint('a', 'right')
-
   // When
-  connections.pickConnectionEndpoint('b', 'top')
-  const message = connections.connectionMessage.value
-  connections.pickConnectionEndpoint('c', 'left')
+  connections.connectFromPanel('a', 'b')
 
   // Then
-  expect(message).toMatch(/already have this connection/)
-  expect(connectElements.mock.calls).toEqual([
-    ['a', 'b', { fromSide: 'right', toSide: 'top' }],
-    ['a', 'c', { fromSide: 'right', toSide: 'left' }],
-  ])
-  expect(connections.sourceElement.value).toBeUndefined()
+  expect(connections.connectionMessage.value).toMatch(/already have this connection/)
+  expect(connectElements).toHaveBeenCalledExactlyOnceWith('a', 'b')
 })

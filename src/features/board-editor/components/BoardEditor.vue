@@ -16,6 +16,8 @@ import { stackingTargets } from '../domain/boardStacking'
 import type { RelativeStacking, StackingTarget } from '../domain/boardStacking'
 import { intersectsBounds } from '../domain/boardSelection'
 import { useBoardConnections } from '../composables/useBoardConnections'
+import { useConnectorDraft } from '../composables/useConnectorDraft'
+import { useBoardIds } from '../composables/useBoardIds'
 import { useBoardText } from '../composables/useBoardText'
 import { useBoardShapes } from '../composables/useBoardShapes'
 import { emptyBoardHistory } from '../domain/boardHistory'
@@ -27,6 +29,7 @@ import { useBoardViewport } from '../composables/useBoardViewport'
 import type { Point, ShapeKind } from '../domain/shapes'
 import type { ElementMetadata } from '../../../shared/elementMetadata'
 import type { BoardGroup, BoardRelationship, BoardScene, BoardText, FramePreset, PencilStyle, TextStyle } from '../../../shared/boardScene'
+import { relationshipKinds } from '../../../shared/boardScene'
 import { importBoardImage } from '../services/boardImages'
 import { observeConnectorStyle } from '../renderers/connectorStyle'
 
@@ -38,6 +41,7 @@ const props = withDefaults(defineProps<{
   groupsOpen?: boolean
   initialOffset?: Point
   initialZoom?: number
+  reserveIds?: (count: number) => Promise<readonly string[]>
 }>(), {
   initialShapes: () => [],
   initialGroups: () => [],
@@ -45,6 +49,7 @@ const props = withDefaults(defineProps<{
   initialHistory: () => emptyBoardHistory,
   initialOffset: () => ({ x: 0, y: 0 }),
   initialZoom: 1,
+  reserveIds: undefined,
 })
 const pencilStyle = defineModel<PencilStyle>('pencilStyle', { default: () => defaultPencilStyle })
 const textStyle = defineModel<TextStyle>('textStyle', { default: () => defaultTextStyle })
@@ -69,6 +74,8 @@ const fusionMessage = ref('')
 const imageImporting = ref(false)
 const imageMessage = ref('')
 const imageImportLifetime = new AbortController()
+const { take: takeIds, refill: reserveIds, message: idMessage } = useBoardIds(props.reserveIds)
+const newId = () => takeIds(1)?.[0]
 const {
   offset, setOffset, zoom, setZoom, isPanning, isDragging, attachViewport, leavePan, startDrag, moveDrag, stopDrag, scroll,
 } = useBoardViewport(props.initialOffset, (offset) => {
@@ -80,6 +87,8 @@ const {
   relationships,
   contextElementId,
   connectElements,
+  connectBatch,
+  previewConnections,
   setConnectorStyle,
   disposeConnectors,
   getConnectionAnchors,
@@ -139,19 +148,25 @@ const {
   props.initialGroups,
   { initial: props.initialHistory, onChange: history => emit('historyChange', history) },
   props.initialRelationships,
+  takeIds,
 )
 const {
   textDraft, textValue, textOverflow, toolbarTextStyle, openText, startText, finishText,
-} = useBoardText({ active: isText, style: textStyle, selectedText, saveText, setTextVisible })
+} = useBoardText({ active: isText, style: textStyle, selectedText, saveText, setTextVisible, newId })
 const {
-  connectionElement, source, sourceElement, connectionMessage, openInspector, closeInspector, inspectIfOpen, startConnecting,
-  leaveConnect, pickConnectionEndpoint, connectFromPanel, reverseFromPanel,
+  connectionElement, connectionMessage, openInspector, closeInspector, inspectIfOpen, startConnecting,
+  leaveConnect, connectFromPanel, reverseFromPanel,
 } = useBoardConnections({
   active: isConnecting,
   scene,
   connectElements,
   reverseConnection,
 })
+const {
+  sources, selectedSource, links, relation, error: connectorError, choosingDestinations,
+  isSource, pick: pickConnectorPort, chooseDestinations, chooseSources, chooseSource, confirm: confirmConnector,
+} = useConnectorDraft(isConnecting, scene, connectBatch, previewConnections)
+const sourceNames = computed(() => new Map(scene.value.map(element => [element.id, element.name ?? element.kind])))
 const connectionAnchors = computed(() => isConnecting.value ? getConnectionAnchors() : [])
 const visibleConnectionDots = computed(() => connectionAnchors.value.flatMap(anchor => {
   const { point, direction } = anchor
@@ -161,7 +176,7 @@ const visibleConnectionDots = computed(() => connectionAnchors.value.flatMap(anc
   return x >= 0 && x <= viewportSize.value.width && y >= 0 && y <= viewportSize.value.height
     ? [{ ...anchor, x, y }] : []
 }))
-const pencil = useBoardPencil(pencilStyle, offset, zoom, addStroke)
+const pencil = useBoardPencil(pencilStyle, offset, zoom, addStroke, newId)
 let stage: Konva.Stage | undefined
 let observer: ResizeObserver | undefined
 let stopConnectorStyle: (() => void) | undefined
@@ -354,6 +369,10 @@ async function loadImage(file: File) {
   }
   closeShapeMenu()
   focusCanvas()
+  const id = newId()
+  if (!id) {
+    return
+  }
   imageImporting.value = true
   imageMessage.value = ''
   const { signal } = imageImportLifetime
@@ -370,7 +389,7 @@ async function loadImage(file: File) {
     const width = image.width * scale
     const height = image.height * scale
     addImage({
-      id: crypto.randomUUID(), kind: 'image', assetId: image.assetId,
+      id, kind: 'image', assetId: image.assetId,
       x: center.x - width / 2, y: center.y - height / 2, width, height,
     })
   } catch (error) {
@@ -643,6 +662,7 @@ onMounted(() => {
   stopConnectorStyle = observeConnectorStyle(container, setConnectorStyle)
   pencil.attachPencil(content)
   stage = canvas
+  reserveIds()
 
   observer = new ResizeObserver(() => {
     const { clientWidth: width, clientHeight: height } = container
@@ -711,9 +731,10 @@ onUnmounted(() => {
           class="connection-dot"
           type="button"
           :aria-label="`${dot.name}, ${dot.side} connection point`"
-          :aria-pressed="source?.id === dot.id && source.side === dot.side"
+          :aria-pressed="isSource(dot.id, dot.side)"
+          :class="{ 'is-current-source': selectedSource?.id === dot.id && selectedSource.side === dot.side }"
           :style="{ left: `${dot.x}px`, top: `${dot.y}px` }"
-          @click="pickConnectionEndpoint(dot.id, dot.side)"
+          @click="pickConnectorPort(dot.id, dot.side)"
         />
       </div>
       <BoardTextInput
@@ -735,19 +756,71 @@ onUnmounted(() => {
         @navigate="navigateMinimap"
         @wheel="handleScroll($event, viewportCenter)"
       />
-      <p
+      <div
         v-if="isConnecting"
-        class="frame-text-status"
-        role="status"
+        class="frame-text-status connector-controls"
+        @keydown.esc="handleCanvasKeydown"
       >
-        {{ connectionMessage || (sourceElement ? sourceElement.name + ' → Choose a destination dot' : 'Choose a starting dot') }}
-      </p>
+        <span role="status">{{ connectorError || (choosingDestinations
+          ? 'Choose destination dots for the active source.'
+          : 'Select source dots.') }}</span>
+        <template v-if="choosingDestinations">
+          <label v-if="sources.length > 1">
+            Active source
+            <select
+              :value="selectedSource ? sources.indexOf(selectedSource) : -1"
+              @change="chooseSource(($event.target as HTMLSelectElement).selectedIndex)"
+            >
+              <option
+                v-for="(port, index) in sources"
+                :key="port.id + ':' + port.side"
+                :value="index"
+              >
+                {{ sourceNames.get(port.id) }} · {{ port.side }}
+              </option>
+            </select>
+          </label>
+          <label>
+            Relation
+            <select v-model="relation">
+              <option
+                v-for="kind in relationshipKinds"
+                :key="kind"
+                :value="kind"
+              >
+                {{ kind }}
+              </option>
+            </select>
+          </label>
+          <button
+            type="button"
+            @click="chooseSources"
+          >
+            Sources
+          </button>
+          <button
+            type="button"
+            :disabled="!links.length"
+            @click="confirmConnector"
+          >
+            Connect ({{ links.length }})
+          </button>
+        </template>
+        <button
+          v-else
+          type="button"
+          :disabled="!sources.length"
+          @click="chooseDestinations"
+        >
+          Choose destinations
+        </button>
+      </div>
       <p
-        v-if="textOverflow || fusionMessage || imageMessage || imageImporting"
+        v-if="textOverflow || fusionMessage || imageMessage || imageImporting || idMessage"
         class="frame-text-status"
         role="status"
       >
-        {{ textOverflow ? 'This text would extend beyond its frame.' : fusionMessage || imageMessage || 'Importing image…' }}
+        {{ textOverflow ? 'This text would extend beyond its frame.' : fusionMessage || imageMessage || idMessage || 'Importing image…' }}
       </p>
       <BoardZoom
         :zoom="zoom"
@@ -864,6 +937,7 @@ onUnmounted(() => {
 
 <style scoped lang="scss">
 @use '../../../app/styles/abstracts';
+@use '../../../app/styles/components/controls';
 
 .frame-text-status {
   position: absolute;
@@ -877,6 +951,18 @@ onUnmounted(() => {
   color: var(--color-text-primary);
 }
 
+.connector-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+
+  button { @include controls.button; }
+  select {
+    @include controls.input;
+    inline-size: auto;
+  }
+}
 .board-layout {
   position: relative;
   display: grid;
@@ -951,6 +1037,11 @@ onUnmounted(() => {
   &:hover::before, &[aria-pressed='true']::before {
     background: var(--color-selection-outline);
     box-shadow: 0 0 0 var(--focus-width) var(--color-surface-raised);
+  }
+
+  &.is-current-source::before {
+    outline: var(--focus-width) solid var(--color-selection-outline);
+    outline-offset: var(--focus-width);
   }
 }
 

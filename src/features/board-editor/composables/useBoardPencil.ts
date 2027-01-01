@@ -5,6 +5,7 @@ import { relativePoint } from '../domain/pencil'
 import type { BoardStroke, PencilStyle, Point } from '../../../shared/boardScene'
 
 type Gesture = {
+  id: string
   pointerId: number
   host: HTMLElement
   origin: Point
@@ -19,6 +20,7 @@ export function useBoardPencil(
   offset: Readonly<Ref<Point>>,
   zoom: Readonly<Ref<number>>,
   commit: (stroke: BoardStroke) => void,
+  newId: () => string | undefined = () => crypto.randomUUID(),
 ) {
   let layer: Konva.Layer | undefined
   let gesture: Gesture | undefined
@@ -37,6 +39,10 @@ export function useBoardPencil(
       return
     }
 
+    const id = newId()
+    if (!id) {
+      return
+    }
     const host = event.currentTarget as HTMLElement
     host.setPointerCapture(event.pointerId)
     const origin = boardPoint(event, host)
@@ -46,7 +52,7 @@ export function useBoardPencil(
       lineCap: 'round', lineJoin: 'round', listening: false,
     })
     layer.add(preview)
-    gesture = { pointerId: event.pointerId, host, origin, style: style.value, points: [{ x: 0, y: 0 }], coordinates, preview }
+    gesture = { id, pointerId: event.pointerId, host, origin, style: style.value, points: [{ x: 0, y: 0 }], coordinates, preview }
   }
 
   function append(current: Gesture, event: PointerEvent, spacing: number) {
@@ -96,9 +102,9 @@ export function useBoardPencil(
     }
 
     append(gesture, event, 0)
-    const { origin, style: strokeStyle, points } = gesture
+    const { id, origin, style: strokeStyle, points } = gesture
     cancel()
-    commit({ ...origin, ...strokeStyle, points, id: crypto.randomUUID(), kind: 'stroke' })
+    commit({ ...origin, ...strokeStyle, points, id, kind: 'stroke' })
   }
 
   return { attachPencil, begin, move, finish, cancel, drawing: () => gesture !== undefined }

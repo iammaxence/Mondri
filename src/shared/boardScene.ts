@@ -65,11 +65,27 @@ export type BoardGroup = Readonly<{ id: string; name: string }>
 
 export type ConnectionSide = 'top' | 'right' | 'bottom' | 'left'
 export type ConnectionSides = Readonly<{ fromSide?: ConnectionSide; toSide?: ConnectionSide }>
+export const relationshipKinds = ['precedes', 'calls', 'reads', 'writes'] as const
+export type RelationshipKind = typeof relationshipKinds[number]
+export type ConnectorEndpoint = Readonly<{ elementId: string; side?: ConnectionSide }>
+export type BoardConnection = Readonly<{
+  from: ConnectorEndpoint
+  to: ConnectorEndpoint
+  relation: RelationshipKind
+  label?: string
+}>
+export type BoardConnector = Readonly<{
+  id: string
+  kind: 'connector'
+  connections: readonly BoardConnection[]
+}>
 
 export type BoardRelationship = ConnectionSides & Readonly<{
   id: string
-  kind: 'precedes'
+  kind: RelationshipKind
+  connectorId?: string
   fromElementId: string
   toElementId: string
   label?: string
 }>
+export type ConnectionDraft = Omit<BoardRelationship, 'id' | 'connectorId'>

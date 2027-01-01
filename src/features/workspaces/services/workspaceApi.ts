@@ -14,6 +14,11 @@ const workspaceListResponse = z.array(z.looseObject({
   pigments: z.array(z.enum(workspacePigments.map(pigment => pigment.id))).optional(),
 })) satisfies z.ZodType<Workspace[]>
 
+export async function reserveBoardIds(count: number) {
+  const schema = z.object({ ids: z.array(z.uuid()).length(count).refine(ids => new Set(ids).size === count) })
+  return (await requestValidated('/board-ids', schema, 'Invalid board identifiers.', 'POST', { count })).ids
+}
+
 export const workspaceApi = {
   list: (): Promise<Workspace[]> => requestValidated('/workspaces', workspaceListResponse, 'Mondri received an invalid workspace list from local storage.'),
   createWorkspace: (name: string) => request<Workspace>('/workspaces', 'POST', { name }),

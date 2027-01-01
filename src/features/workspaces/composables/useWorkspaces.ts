@@ -165,6 +165,18 @@ export function useWorkspaces() {
     })
   }
 
+  function importBoard(create: () => Promise<BoardSummary>) {
+    return navigate(async () => {
+      const board = await create()
+      updateWorkspace(board.workspaceId, current => ({ ...current, boards: [...current.boards, board] }))
+      try {
+        await loadBoard(board.id)
+      } catch (problem) {
+        error.value = `The board was imported but could not be opened. ${message(problem)}`
+      }
+    })
+  }
+
   function renameEntry(target: WorkspaceEntry, name: string) {
     return navigate(async () => {
       if (target.kind === 'workspace') {
@@ -268,6 +280,6 @@ export function useWorkspaces() {
 
   return {
     catalog, activeWorkspace, activeBoard, loading, switching, error, saveError,
-    initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, updateIdentity, renameEntry, deleteEntry, editBoard, flush,
+    initialize, openWorkspace, openBoard, createWorkspace, createBoard, importBoard, updateContext, updateIdentity, renameEntry, deleteEntry, editBoard, flush,
   }
 }

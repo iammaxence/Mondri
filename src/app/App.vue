@@ -1,15 +1,48 @@
 <script setup lang="ts">
-import { Group, PanelLeft, Search } from '@lucide/vue'
+import { Download, Group, PanelLeft, Search, Upload } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
-import { BoardEditor, defaultPencilStyle, defaultTextStyle } from '../features/board-editor'
+import { BoardEditor, defaultPencilStyle, defaultTextStyle, renderBoardPreview } from '../features/board-editor'
+import { BoardImportDialog, boardTransferApi, exportBoardArchive } from '../features/board-transfer'
 import type { BoardHistory, BoardOffset } from '../features/board-editor'
-import { WorkspaceDialog, WorkspaceSidebar, useWorkspaces, workspaceIdentityTokens } from '../features/workspaces'
-import type { WorkspaceEntry, DialogMode, FinderResult, WorkspacePigment } from '../features/workspaces'
+import { WorkspaceDialog, WorkspaceSidebar, reserveBoardIds, useWorkspaces, workspaceIdentityTokens } from '../features/workspaces'
+import { useAppDialogs } from './composables/useAppDialogs'
 
+const workspaces = useWorkspaces()
 const {
   catalog, activeWorkspace, activeBoard, loading, switching, error, saveError,
-  initialize, openWorkspace, openBoard, createWorkspace, createBoard, updateContext, updateIdentity, renameEntry, deleteEntry, editBoard, flush,
-} = useWorkspaces()
+  initialize, openWorkspace, openBoard, importBoard, renameEntry, editBoard, flush,
+} = workspaces
+const shell = useTemplateRef<HTMLElement>('shell')
+const exporting = ref(false)
+
+async function exportCurrentBoard() {
+  const id = activeBoard.value?.id
+  const host = shell.value
+  if (!id || !host || exporting.value) {
+    return
+  }
+  exporting.value = true
+  error.value = ''
+  try {
+    if (!await flush() || activeBoard.value?.id !== id) {
+      return
+    }
+    const board = activeBoard.value
+    const archive = await exportBoardArchive(board, activeWorkspace.value?.brief ?? '',
+      images => renderBoardPreview(board.scene, board.relationships ?? [], images, host))
+    await boardTransferApi.inspect(board.workspaceId, archive)
+    const url = URL.createObjectURL(archive)
+    const download = document.createElement('a')
+    download.href = url
+    download.download = (board.name.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/g, '') || 'mondri-board') + '.zip'
+    download.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (problem) {
+    error.value = problem instanceof Error ? problem.message : 'Mondri could not export this board.'
+  } finally {
+    exporting.value = false
+  }
+}
 const identityTokens = computed(() => workspaceIdentityTokens(activeWorkspace.value?.pigments))
 const groupsOpen = ref(false)
 const groupsToggle = useTemplateRef<HTMLButtonElement>('groupsToggle')
@@ -32,90 +65,18 @@ function forgetBoardSession(id: string) {
   boardZoomLevels.delete(id)
   boardHistories.delete(id)
 }
-const dialog = ref<{ mode: DialogMode; text: string; workspaceId?: string; deletion?: WorkspaceEntry }>()
-
-const dialogWorkspace = computed(() => catalog.value.find(item => item.id === dialog.value?.workspaceId))
-
-const deletion = computed(() => {
-  const target = dialog.value?.deletion
-  if (target?.kind !== 'workspace') {
-    return target
-  }
-
-  const workspace = catalog.value.find(item => item.id === target.entry.id)
-  return workspace ? { kind: 'workspace' as const, entry: workspace } : target
-})
-
-function requestDelete(target: WorkspaceEntry) {
-  if (dialog.value || loading.value || switching.value) {
-    return
-  }
-
-  error.value = ''
-  dialog.value = { mode: 'delete', text: '', deletion: target }
-}
-
-async function confirmDelete() {
-  const target = deletion.value
-  if (!target || !await deleteEntry(target)) {
-    return
-  }
-
-  if (target.kind === 'workspace') {
-    target.entry.boards.forEach(board => forgetBoardSession(board.id))
-  } else {
-    forgetBoardSession(target.entry.id)
-  }
-  dialog.value = undefined
-}
-
-function openDialog(mode: DialogMode, workspaceId?: string) {
-  if (dialog.value || loading.value || switching.value) {
-    return
-  }
-  error.value = ''
-  const text = mode === 'brief' ? activeWorkspace.value?.brief
-    : mode === 'instructions' ? activeBoard.value?.instructions : ''
-  dialog.value = { mode, text: text ?? '', workspaceId }
-}
-
-async function submitDialog(text: string) {
-  if (!dialog.value) {
-    return
-  }
-  const { mode, workspaceId } = dialog.value
-  const success = mode === 'workspace' ? await createWorkspace(text)
-    : mode === 'board' && workspaceId ? await createBoard(workspaceId, text)
-    : mode === 'brief' || mode === 'instructions' ? await updateContext(mode, text) : false
-  if (success) {
-    dialog.value = undefined
-  }
-}
-
-async function saveIdentity(pigments: readonly WorkspacePigment[]) {
-  if (dialog.value?.mode !== 'identity' || !dialog.value.workspaceId) {
-    return
-  }
-
-  if (await updateIdentity(dialog.value.workspaceId, pigments)) {
-    dialog.value = undefined
-  }
-}
-
-async function openResult(result: FinderResult) {
-  if (result.kind === 'workspace' && !result.entry.boards.length) {
+const {
+  dialog, dialogWorkspace, dialogError, deletion, importOpen, hasOpenDialog,
+  openDialog, closeDialog, submitDialog, openResult, requestDelete, confirmDelete, saveIdentity, openImport, closeImport,
+} = useAppDialogs(workspaces, {
+  forgetBoardSession,
+  async revealWorkspace(id) {
     sidebarOpen.value = true
-    revealWorkspaceId.value = result.entry.id
-    dialog.value = undefined
+    revealWorkspaceId.value = id
     await nextTick()
     revealWorkspaceId.value = undefined
-    return
-  }
-  const success = result.kind === 'workspace' ? await openWorkspace(result.entry) : await openBoard(result.entry)
-  if (success) {
-    dialog.value = undefined
-  }
-}
+  },
+})
 
 function adjacent<T extends { id: string }>(entries: readonly T[], activeId: string | undefined, direction: number): T | undefined {
   const index = entries.findIndex(entry => entry.id === activeId)
@@ -150,7 +111,7 @@ const shortcuts: Record<string, () => void> = {
 
 function handleShortcut(event: KeyboardEvent) {
   if (
-    loading.value || switching.value || dialog.value || event.defaultPrevented || event.isComposing ||
+    loading.value || switching.value || hasOpenDialog.value || event.defaultPrevented || event.isComposing ||
     event.repeat || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey
   ) {
     return
@@ -181,6 +142,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
 
 <template>
   <div
+    ref="shell"
     class="app-shell"
     data-workspace-identity
     :style="identityTokens"
@@ -216,6 +178,30 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           class="header-pigments"
           aria-hidden="true"
         />
+        <button
+          v-if="catalog.length"
+          class="transfer-button"
+          type="button"
+          aria-label="Import board"
+          title="Import board"
+          :disabled="loading || switching"
+          @click="openImport"
+        >
+          <Upload aria-hidden="true" />
+          <span>Import</span>
+        </button>
+        <button
+          v-if="activeBoard"
+          class="transfer-button"
+          type="button"
+          aria-label="Export for an LLM"
+          title="Export for an LLM"
+          :disabled="switching || exporting"
+          @click="exportCurrentBoard"
+        >
+          <Download aria-hidden="true" />
+          <span>{{ exporting ? 'Exporting…' : 'Export for LLM' }}</span>
+        </button>
         <button
           v-if="activeBoard"
           ref="groupsToggle"
@@ -276,6 +262,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
           :groups-open="groupsOpen"
           :initial-offset="boardOffsets.get(activeBoard.id)"
           :initial-zoom="boardZoomLevels.get(activeBoard.id)"
+          :reserve-ids="reserveBoardIds"
           @close-groups="closeGroups"
           @edit="editBoard"
           @history-change="boardHistories.set(activeBoard.id, $event)"
@@ -322,12 +309,20 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
       :identity-seed="dialogWorkspace?.id"
       :deletion="deletion"
       :busy="switching"
-      :error="dialog.mode === 'delete' || dialog.mode === 'identity' ? error : saveError || error"
-      @close="dialog = undefined"
+      :error="dialogError"
+      @close="closeDialog"
       @submit="submitDialog"
       @open="openResult"
       @confirm-delete="confirmDelete"
       @save-identity="saveIdentity"
+    />
+    <BoardImportDialog
+      v-if="importOpen"
+      :workspaces="catalog"
+      :initial-workspace-id="activeWorkspace?.id"
+      :commit="importBoard"
+      :save-error="saveError || error"
+      @close="closeImport"
     />
   </div>
 </template>
@@ -492,7 +487,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
   }
 }
 
-.groups-toggle {
+.groups-toggle, .transfer-button {
   @include controls.button;
 
   display: flex;
@@ -503,6 +498,10 @@ onUnmounted(() => document.removeEventListener('keydown', handleShortcut))
     inline-size: var(--size-icon);
     block-size: var(--size-icon);
   }
+}
+
+@include abstracts.at-most(compact) {
+  .transfer-button span { display: none; }
 }
 
 .find-button {

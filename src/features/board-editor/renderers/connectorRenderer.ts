@@ -26,13 +26,16 @@ function automaticSide(bounds: ShapeBounds, x: number, y: number): ConnectionSid
 }
 
 function indexTargets(relationships: readonly BoardRelationship[]) {
-  const targetsBySource = new Map<string, Set<string>>()
-  for (const { fromElementId, toElementId } of relationships) {
-    const targets = targetsBySource.get(fromElementId) ?? new Set<string>()
-    targets.add(toElementId)
+  const targetsBySource = new Map<string, Map<string, number>>()
+  const laneById = new Map<string, number>()
+  for (const { id, fromElementId, toElementId } of relationships) {
+    const targets = targetsBySource.get(fromElementId) ?? new Map<string, number>()
+    const count = targets.get(toElementId) ?? 0
+    laneById.set(id, count)
+    targets.set(toElementId, count + 1)
     targetsBySource.set(fromElementId, targets)
   }
-  return targetsBySource
+  return { targetsBySource, laneById }
 }
 
 function updateLabel(drawing: ConnectorDrawing, text: string | undefined, unit: number, style: ConnectorStyle) {
@@ -161,7 +164,7 @@ export function attachConnectors(layer: Konva.Layer, nodes: ReadonlyMap<string, 
   }
 
   function syncConnector(
-    edge: BoardRelationship, parent: Konva.Group, targetsBySource: ReadonlyMap<string, ReadonlySet<string>>, unit: number,
+    edge: BoardRelationship, parent: Konva.Group, index: ReturnType<typeof indexTargets>, unit: number,
   ) {
     const { fromElementId, toElementId } = edge
     const source = nodes.get(fromElementId)
@@ -171,18 +174,20 @@ export function attachConnectors(layer: Konva.Layer, nodes: ReadonlyMap<string, 
     }
 
     const options = { relativeTo: layer, skipShadow: true }
-    const hasReturn = targetsBySource.get(toElementId)?.has(fromElementId)
+    const hasReturn = index.targetsBySource.get(toElementId)?.has(fromElementId)
     const pairedDetour = hasReturn ? (fromElementId < toElementId ? 'above' : 'below') : undefined
     const from = source.getClientRect(options)
     const to = target.getClientRect(options)
     const gap = style.routingGap * unit
     const automatic = connectorPoints(from, to, gap, pairedDetour)
     const automaticFrom = automaticSide(from, automatic[0]!, automatic[1]!)
-    const route = edge.fromSide || edge.toSide
+    const lane = index.laneById.get(edge.id) ?? 0
+    const offset = Math.ceil(lane / 2) * (lane % 2 ? 1 : -1) * gap
+    const route = edge.fromSide || edge.toSide || lane
       ? anchoredConnectorPoints(
         readConnectionAnchor(source, layer, edge.fromSide ?? automaticFrom),
         readConnectionAnchor(target, layer, edge.toSide ?? automaticSide(to, automatic.at(-2)!, automatic.at(-1)!)),
-        from, to, gap,
+        from, to, gap, offset,
       )
       : automatic
     const axis = automaticFrom === 'left' || automaticFrom === 'right' ? 'x' : 'y'
@@ -212,9 +217,9 @@ export function attachConnectors(layer: Konva.Layer, nodes: ReadonlyMap<string, 
     const parent = positionGroup(frameCount)
 
     const unit = 1 / layer.scaleX()
-    const targetsBySource = indexTargets(relationships)
+    const index = indexTargets(relationships)
     for (const edge of relationships) {
-      syncConnector(edge, parent, targetsBySource, unit)
+      syncConnector(edge, parent, index, unit)
     }
   }
 
